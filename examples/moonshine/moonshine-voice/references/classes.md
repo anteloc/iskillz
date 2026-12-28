@@ -1,11 +1,6 @@
----
-name: classes
-description: 'Reference for the high-level Moonshine classes and their methods and events: Transcriber, MicTranscriber, Stream, TranscriptEventListener, AgentFlow, Dialog, TextToSpeech, GraphemeToPhonemizer and EmbeddingModel. Use when a task needs the exact constructor arguments, methods, callbacks or properties of one of these classes, or when computing speaker or speech embeddings with EmbeddingModel.'
----
-
 # Moonshine Classes Reference
 
-Use this reference for the exact constructor arguments, setters, methods, callbacks and properties of the high-level Moonshine classes: `Transcriber`, `Stream`, `TranscriptEventListener`, `MicTranscriber`, `AgentFlow`, `Dialog`, `TextToSpeech`, `GraphemeToPhonemizer` and `EmbeddingModel`. Names below are the Python ones. Where the docs give a name for another language, it is noted, for example `push_text()` → `pushText()`. Option keys passed through `options` are listed in [Options](../options/SKILL.md). The underlying C structs are in [C API](../c-api/SKILL.md).
+Use this reference for the exact constructor arguments, setters, methods, callbacks and properties of the high-level Moonshine classes: `Transcriber`, `Stream`, `TranscriptEventListener`, `MicTranscriber`, `AgentFlow`, `Dialog`, `TextToSpeech`, `GraphemeToPhonemizer` and `EmbeddingModel`. Names below are the Python ones. Where the docs give a name for another language, it is noted, for example `push_text()` → `pushText()`. Option keys passed through `options` are listed in Options (`references/options.md`). The underlying C structs are in C API (`references/c-api.md`).
 
 ## Shared conventions
 
@@ -21,10 +16,10 @@ The speech-to-text pipeline. You feed it audio yourself.
 
 | Arg | Meaning |
 |---|---|
-| `model_path` | Path to the **folder** of model files, not a single file. Get a cached copy with `download_model()` (see [Model Downloads](../../model-downloads/SKILL.md)). |
+| `model_path` | Path to the **folder** of model files, not a single file. Get a cached copy with `download_model()` (see Model Downloads (`references/model-downloads.md`)). |
 | `model_arch` | A value from `ModelArch`. |
 | `update_interval` | How often the speech-to-text model runs while audio arrives, which drives update events. A large value suppresses mid-line updates but may not cut latency by much. |
-| `options` | A string-keyed map of advanced options (Python also accepts bools and numbers). See [Options → Speech to Text](../options/SKILL.md). |
+| `options` | A string-keyed map of advanced options (Python also accepts bools and numbers). See Options → Speech to Text (`references/options.md`). |
 
 ### Methods
 
@@ -42,7 +37,7 @@ The speech-to-text pipeline. You feed it audio yourself.
 | `set_keyterms()` | `keyterms` | Biases decoding towards these terms and replaces the previous list. Terms must not contain commas. `None` or `[]` turns biasing off. Applies to the next transcription and does not rewrite emitted text. Strength comes from the `keyterm_boost` option at load time. **Streaming architectures only.** |
 | `set_context()` | `context`, `max_terms` (default 200) | Extracts key terms from a passage, then behaves like `set_keyterms()`. `None` or `""` turns biasing off. **Streaming architectures only.** |
 
-For keyterm guidance, see [Domain Customization](../../domain-customization/SKILL.md).
+For keyterm guidance, see Domain Customization (`references/domain-customization.md`).
 
 ## Stream
 
@@ -54,7 +49,7 @@ Subclass this and override only the methods you need. All of them default to no-
 
 `on_line_started()`, `on_line_updated()`, `on_line_text_changed()`, `on_line_speakers_changed()`, `on_line_completed()`, `on_error()`.
 
-For the line fields (ids, speakers, word timings), see `transcript_line_t` in [C API](../c-api/SKILL.md).
+For the line fields (ids, speakers, word timings), see `transcript_line_t` in C API (`references/c-api.md`).
 
 ## MicTranscriber
 
@@ -79,7 +74,7 @@ mic.start()
 | `models_from()` | Loads the model from your directory instead of downloading it. |
 | `use_transcriber()` | Reuses an existing `Transcriber`. You still close it. |
 | `update_interval()` | `0.5` seconds |
-| `options()` | A dict of [transcriber options](../options/SKILL.md), for anything the setters don't cover. |
+| `options()` | A dict of transcriber options (`references/options.md`), for anything the setters don't cover. |
 | `spelling_model()` | Uses your own spelling model. `load()` finds the published one by itself. `None` means no spelling model. |
 | `transcribe_flags()` | Flags for every streaming update, for example `MOONSHINE_FLAG_SPELLING_MODE`. Takes effect immediately even after load. |
 | `device()` | Input device by index or name. Defaults to the system default. |
@@ -111,7 +106,7 @@ For line starts, ids, speakers or word timings, attach a `TranscriptEventListene
 
 ## AgentFlow
 
-Runs generator-based voice flows. You register flows against trigger phrases. When no flow is active, each completed line is matched against the triggers semantically, using an embedding model that is downloaded on first use. When a flow is active, the line goes to the suspended generator via `.send()`. `load()` creates the mic transcriber and the synthesizer for you. For usage, see [Voice Agent](../../voice-agent/SKILL.md).
+Runs generator-based voice flows. You register flows against trigger phrases. When no flow is active, each completed line is matched against the triggers semantically, using an embedding model that is downloaded on first use. When a flow is active, the line goes to the suspended generator via `.send()`. `load()` creates the mic transcriber and the synthesizer for you. For usage, see Voice Agent (`references/voice-agent.md`).
 
 ### Setters (call before `load()`)
 
@@ -120,7 +115,7 @@ Runs generator-based voice flows. You register flows against trigger phrases. Wh
 | `language()` | `"en"`, used for both recognition and speech. |
 | `model_arch()` | The ASR model size. |
 | `voice()` | The synthesis voice. |
-| `speech_options()` | A dict of [TTS options](../options/SKILL.md) passed to `TextToSpeech`. |
+| `speech_options()` | A dict of TTS options (`references/options.md`) passed to `TextToSpeech`. |
 | `models_from()` | Model cache directory. |
 | `microphone()` | `True`. Set `False` to drive the runner from text with `handle_utterance()`. |
 | `speech()` | `True`. Set `False` for a silent runner: prompts are logged and flows still advance. |
@@ -182,7 +177,7 @@ The `mode` constants are exported from `moonshine_voice`. `SPELLED` ends on "don
 
 ## TextToSpeech
 
-On-device TTS using Kokoro, Piper and ZipVoice vocoders. See [Text to Speech](../../text-to-speech/SKILL.md) for guides.
+On-device TTS using Kokoro, Piper and ZipVoice vocoders. See Text to Speech (`references/text-to-speech.md`) for guides.
 
 ```python
 tts = TextToSpeech().language("en_us").voice("kokoro_af_heart")
@@ -203,7 +198,7 @@ tts.wait()
 | `voice()` | A catalog id whose prefix picks the vocoder: `kokoro_`, `piper_` or `zipvoice_`. Clears `cloning()`. |
 | `models_from()` | Asset directory. `download=False` (the default here) requires it to be populated already; `download=True` uses it as the cache root. |
 | `cloning()` | Makes this a ZipVoice cloning engine and fetches the clone assets at load. Clears `voice()`. |
-| `options()` | Native [TTS options](../options/SKILL.md). |
+| `options()` | Native TTS options (`references/options.md`). |
 | `output_device()` | A PortAudio index or name substring. |
 | `volume()` | Playback gain for `say()`. |
 | `on_progress()` | Called with a `0..1` fraction plus the file name. |
@@ -223,7 +218,7 @@ tts.wait()
 | `clone_from(source, transcript=)` | `source` is a `.wav` path, `(pcm, sample_rate)` or a `VoiceClone`. Without a transcript the clip is auto-transcribed. Requires `cloning()`. |
 | `start_cloning(clip_duration_seconds=4.0, minimum_speech_seconds=2.0)` | Captures a voice from the mic and returns a `VoiceClone`. Requires `cloning()`. |
 
-**Streaming text in** (for LLM replies; see the [Text to Speech](../../text-to-speech/SKILL.md) skill):
+**Streaming text in** (for LLM replies; see `references/text-to-speech.md`):
 
 | Member | Notes |
 |---|---|
@@ -244,7 +239,7 @@ Produces IPA strings without synthesizing speech. It uses the TTS assets reporte
 
 | Member | Notes |
 |---|---|
-| `__init__(language, options=, asset_root=, download=True)` | `language` is normalized as for TTS. `options` takes [G2P options](../options/SKILL.md); `g2p_root` is set for you. With `download=False`, `asset_root` is required and must already be populated. |
+| `__init__(language, options=, asset_root=, download=True)` | `language` is normalized as for TTS. `options` takes G2P options (`references/options.md`); `g2p_root` is set for you. With `download=False`, `asset_root` is required and must already be populated. |
 | `to_ipa(text, options=)` | Returns one IPA string. |
 | `close()` | Frees the handle. Also called on context-manager exit and by `__del__`. |
 | `language`, `asset_root` | Read-only (the normalized tag, and a `pathlib.Path`). |
@@ -255,7 +250,7 @@ Turns text into vectors and scores them against each other. It is a low-level ty
 
 | Member | Notes |
 |---|---|
-| `__init__(model_path, model_arch, model_variant="q4")` | Python, Swift and Java. `model_path` is the directory holding the embedding `.ort` file and `tokenizer.bin`; Python usually gets it from `get_embedding_model()` (see [Model Downloads](../../model-downloads/SKILL.md)). `model_arch` comes from `EmbeddingModelArch` and is currently only Gemma 300M. `model_variant` is `"q4"` or `"q8"`. |
+| `__init__(model_path, model_arch, model_variant="q4")` | Python, Swift and Java. `model_path` is the directory holding the embedding `.ort` file and `tokenizer.bin`; Python usually gets it from `get_embedding_model()` (see Model Downloads (`references/model-downloads.md`)). `model_arch` comes from `EmbeddingModelArch` and is currently only Gemma 300M. `model_variant` is `"q4"` or `"q8"`. |
 | `load(model_name=, variant="q4")` | Downloads the model if needed and returns a ready instance (JavaScript and Swift). `model_name` is an id such as `embeddinggemma-300m`; leave it empty for the default. Java instead uses `getEmbeddingDependencies()` plus the Android `AssetDownloader`, then the constructor. |
 | `calculate_embedding()` | Returns the embedding vector for a sentence. Other languages: `calculateEmbedding()`. |
 | `distance()` | Cosine similarity of two equal-length embeddings, in `[-1, 1]`: `1` identical, `0` orthogonal, `-1` opposite. |
@@ -267,4 +262,4 @@ To compare two sentences: open the model, call `calculate_embedding()` on each, 
 
 Verbatim copies, for details not covered above:
 
-- [api/classes.md](references/api-classes.md)
+- `references/docs/api-classes.md`

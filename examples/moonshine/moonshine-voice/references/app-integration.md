@@ -1,11 +1,6 @@
----
-name: app-integration
-description: 'Covers adding Moonshine Voice to your own app and building it from source: linking the library into iOS, Android, desktop and other projects, building with CMake, generating the language bindings and porting to new platforms. Use when a task asks to embed Moonshine in an existing project, set up a build, compile the C++ core, use CMake, create or fix language bindings, or port Moonshine to a new platform.'
----
-
 # Adding Moonshine to Your App and Building from Source
 
-Use this skill to add Moonshine Voice to an existing project on each supported platform, to build the C++ core yourself with CMake, to work on the language bindings, or to port the library to a new platform or language. For installation basics and quickstarts, see the [root skill](../SKILL.md).
+Use this guide to add Moonshine Voice to an existing project on each supported platform, to build the C++ core yourself with CMake, to work on the language bindings, or to port the library to a new platform or language. For installation basics and quickstarts, see the `SKILL.md`.
 
 ## Add the library with a package manager
 
@@ -34,7 +29,7 @@ In the browser you can skip the install and import from a CDN:
 import { MicTranscriber, ModelArch } from 'https://cdn.jsdelivr.net/npm/@moonshine-ai/moonshine-wasm/dist/index.js';
 ```
 
-For a full working tree, see the web examples in the [root skill](../SKILL.md).
+For a full working tree, see the web examples in `SKILL.md`.
 
 ### Python
 
@@ -160,7 +155,7 @@ The build produces unit test executables. Run them from the `test-assets` folder
 
 ### Bind a new language
 
-Start from [`core/moonshine-c-api.h`](https://github.com/moonshine-ai/moonshine/blob/main/core/moonshine-c-api.h). Most languages can call C functions, so wrap that API and use the existing bindings in `language-bindings/` as models. For a summary of the C API, see the [C API reference](../reference/c-api/SKILL.md).
+Start from [`core/moonshine-c-api.h`](https://github.com/moonshine-ai/moonshine/blob/main/core/moonshine-c-api.h). Most languages can call C functions, so wrap that API and use the existing bindings in `language-bindings/` as models. For a summary of the C API, see the C API reference (`references/c-api.md`).
 
 ## Common pitfalls
 
@@ -173,11 +168,11 @@ Start from [`core/moonshine-c-api.h`](https://github.com/moonshine-ai/moonshine/
 | Linux binary can't find `libmoonshine.so` at runtime | No rpath is set | Link with `-Wl,-rpath,'$ORIGIN/moonshine-voice/lib'` or ship the `lib/` folder alongside the binary |
 | `pip` refuses to install on Raspberry Pi OS | The system Python is externally managed | Use a venv or `--break-system-packages` |
 
-For runtime problems after integration, see the [debugging skill](../debugging/SKILL.md). To fetch models for your app, see [model downloads](../model-downloads/SKILL.md).
+For runtime problems after integration, see `references/debugging.md`. To fetch models for your app, see `references/model-downloads.md`.
 
 ## Source docs
 
 Verbatim copies, for details not covered above:
 
-- [using/adding-the-library.md](references/using-adding-the-library.md)
-- [using/building-from-source.md](references/using-building-from-source.md)
+- `references/docs/using-adding-the-library.md`
+- `references/docs/using-building-from-source.md`

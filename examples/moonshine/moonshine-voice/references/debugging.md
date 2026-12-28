@@ -1,11 +1,6 @@
----
-name: debugging
-description: 'Covers troubleshooting Moonshine Voice: enabling console logs, saving the input audio the library receives, and logging API calls to reproduce problems. Use when transcription or synthesis behaves unexpectedly, produces no output or wrong output, when audio input looks wrong, or when a task asks how to turn on logging, save input audio or trace API calls.'
----
-
 # Debugging Moonshine Voice
 
-Use this skill to find out why Moonshine Voice is failing or giving poor results. There are three tools. Console logs explain errors. Input saving lets you check the audio the transcriber actually receives. API call logging shows the order and timing of calls into the library.
+Use this guide to find out why Moonshine Voice is failing or giving poor results. There are three tools. Console logs explain errors. Input saving lets you check the audio the transcriber actually receives. API call logging shows the order and timing of calls into the library.
 
 ## Which tool to use
 
@@ -50,7 +45,7 @@ moonshine-voice transcribe --options='log_api_calls=true'
 
 ## Passing these options in code
 
-The docs only show these options with the `moonshine-voice transcribe --options=...` CLI. They are transcriber options, set when you create a transcriber. For how to pass options from each language binding, see [options reference](../reference/options/SKILL.md) and [transcription](../transcription/SKILL.md). The debugging docs do not say whether these options also apply to text-to-speech or voice agents.
+The docs only show these options with the `moonshine-voice transcribe --options=...` CLI. They are transcriber options, set when you create a transcriber. For how to pass options from each language binding, see options reference (`references/options.md`) and `references/transcription.md`. The debugging docs do not say whether these options also apply to text-to-speech or voice agents.
 
 ## Pitfalls
 
@@ -62,4 +57,4 @@ The docs only show these options with the `moonshine-voice transcribe --options=
 
 Verbatim copies, for details not covered above:
 
-- [using/debugging.md](references/using-debugging.md)
+- `references/docs/using-debugging.md`

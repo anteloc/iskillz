@@ -1,11 +1,6 @@
----
-name: model-downloads
-description: 'Covers getting model files onto a device: automatic downloading and where files go (cache location), the speech-to-text, embedding and text-to-speech model downloads, and the download manifests that list the files each feature needs. Use when models fail to load or download, when bundling models for offline use or app distribution, when changing the model cache directory, or when a task mentions moonshine_get_stt_dependencies, moonshine_get_tts_dependencies, moonshine_get_embedding_dependencies, moonshine_get_stt_catalog or model paths.'
----
-
 # Downloading Models
 
-Use this skill to get Moonshine model files onto a device. It covers automatic download on first `load()`, the opt-in `AssetDownloader`, the `moonshine-voice download` CLI, where files are stored, and the download manifests that list the files each feature needs. Installing the library and the basic load/listen pattern are in the [root skill](../SKILL.md).
+Use this guide to get Moonshine model files onto a device. It covers automatic download on first `load()`, the opt-in `AssetDownloader`, the `moonshine-voice download` CLI, where files are stored, and the download manifests that list the files each feature needs. Installing the library and the basic load/listen pattern are in the `SKILL.md`.
 
 ## Pick an approach
 
@@ -131,7 +126,7 @@ moonshine-voice download --stt --language en
 ```
 
 - `--language` takes either the two-letter code or the English name.
-- To see the supported languages, pass an invalid one, for example `--language foo`. The command errors and lists them. The list is also in [model-selection](../model-selection/SKILL.md).
+- To see the supported languages, pass an invalid one, for example `--language foo`. The command errors and lists them. The list is also in `references/model-selection.md`.
 - `--model-arch` picks a specific architecture, using the numbers in [moonshine-c-api.h](https://github.com/moonshine-ai/moonshine/blob/main/core/moonshine-c-api.h). If you leave it out, you get the highest-quality model for the language. For English that is Medium Streaming, arch `5`.
 - The command also fetches the alphanumeric spelling model (`spelling_cnn.ort`, `spelling_cnn_meta.json`) when one is published for the language.
 
@@ -144,7 +139,7 @@ Downloaded model path: /Users/petewarden/Library/Caches/moonshine_voice/download
 
 ### Embeddings
 
-`AgentFlow` downloads the embedding model on first use. You only need this command to warm the cache ahead of time. To use the vectors yourself, pass the downloaded directory to [`EmbeddingModel`](../reference/classes/SKILL.md).
+`AgentFlow` downloads the embedding model on first use. You only need this command to warm the cache ahead of time. To use the vectors yourself, pass the downloaded directory to `EmbeddingModel` (`references/classes.md`).
 
 ```bash
 moonshine-voice download --embedding
@@ -179,7 +174,7 @@ Files are laid out the way the loaders expect them:
 
 ## Download manifests (C API)
 
-The native catalog that the downloaders use is exposed in the C API, so you can list the files a feature needs, for example to bundle them with an app. Signatures are in [reference/c-api](../reference/c-api/SKILL.md), and the full option catalog is in [reference/options](../reference/options/SKILL.md).
+The native catalog that the downloaders use is exposed in the C API, so you can list the files a feature needs, for example to bundle them with an app. Signatures are in reference/c-api (`references/c-api.md`), and the full option catalog is in reference/options (`references/options.md`).
 
 | Function | Options that change the file list |
 | --- | --- |
@@ -188,7 +183,7 @@ The native catalog that the downloaders use is exposed in the C API, so you can 
 | `moonshine_get_tts_dependencies()`, `moonshine_get_tts_voices()` | TTS keys such as `voice` (e.g. `kokoro_af_heart`; the `kokoro_` / `piper_` / `zipvoice_` / `phonon_` prefix selects the vocoder), `lang` / `language`, and the root keys `g2p_root` / `tts_root`. |
 | `moonshine_get_g2p_dependencies()` | G2P keys such as `g2p_root` and the language flags. TTS-only keys like `voice` are ignored. |
 
-`moonshine_get_stt_catalog` is not described in these source docs. Check [reference/c-api](../reference/c-api/SKILL.md) or `moonshine-c-api.h` for its signature.
+`moonshine_get_stt_catalog` is not described in these source docs. Check reference/c-api (`references/c-api.md`) or `moonshine-c-api.h` for its signature.
 
 ## Troubleshooting
 
@@ -207,5 +202,5 @@ The native catalog that the downloaders use is exposed in the C API, so you can 
 
 Verbatim copies, for details not covered above:
 
-- [using/downloading-models.md](references/using-downloading-models.md)
-- [api/options.md](references/api-options.md)
+- `references/docs/using-downloading-models.md`
+- `references/docs/api-options.md`

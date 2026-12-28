@@ -1,11 +1,6 @@
----
-name: text-to-speech
-description: 'Covers speech synthesis with Moonshine: generating audio from text, streaming text in as it is produced, voice cloning, choosing among the voice families (ZipVoice, Phonon, Kokoro, Piper TTS) and converting graphemes to phonemes. Use when a task asks to speak text aloud, synthesize speech, pick or clone a voice, stream LLM output to audio, or work with phonemes, or when it mentions TextToSpeech, GraphemeToPhonemizer, moonshine_text_to_speech, moonshine_phonemes_to_speech, moonshine_get_tts_voices or G2P.'
----
-
 # Text to Speech
 
-Use Moonshine's `TextToSpeech` to speak text on the default audio device, get raw audio samples back, stream LLM output to audio as it arrives, and clone a voice from a short clip. It runs on its own, so you don't need the transcription or agent modules. You can also call the grapheme-to-phoneme (G2P) converter directly with `GraphemeToPhonemizer`. The [root skill](../SKILL.md) covers installation and general concepts.
+Use Moonshine's `TextToSpeech` to speak text on the default audio device, get raw audio samples back, stream LLM output to audio as it arrives, and clone a voice from a short clip. It runs on its own, so you don't need the transcription or agent modules. You can also call the grapheme-to-phoneme (G2P) converter directly with `GraphemeToPhonemizer`. `SKILL.md` covers installation and general concepts.
 
 ## Quick start
 
@@ -107,7 +102,7 @@ Behaviour to know about:
 - Phonon reads text directly, so it does not use Moonshine's G2P.
 - Sampling is random by default (`phonon_temperature` 0.3). Set `phonon_temperature` to `0` for the same output every time.
 - Speed is a conditioning signal, not a time-stretch. The effect is approximate and saturates beyond about 0.7x–1.4x.
-- **Custom or cloned Phonon voices:** you can't create these on the device, because the encoder has not been released. Gradium offers cloning (from about 10 s of clear speech) and voice design as a hosted service in [Gradium Studio](https://studio.gradium.ai/). It produces a `.safetensors` file (see the [download scripts](https://github.com/gradium-ai/xn-ptts#voices)). To load one, pass the bare voice name `phonon` and give the file in the `phonon_voice_file` option. This doc doesn't show how to pass options; see [options reference](../reference/options/SKILL.md). Gradium's terms govern these voices, not Apache 2.0.
+- **Custom or cloned Phonon voices:** you can't create these on the device, because the encoder has not been released. Gradium offers cloning (from about 10 s of clear speech) and voice design as a hosted service in [Gradium Studio](https://studio.gradium.ai/). It produces a `.safetensors` file (see the [download scripts](https://github.com/gradium-ai/xn-ptts#voices)). To load one, pass the bare voice name `phonon` and give the file in the `phonon_voice_file` option. This doc doesn't show how to pass options; see options reference (`references/options.md`). Gradium's terms govern these voices, not Apache 2.0.
 
 ### Kokoro voices
 
@@ -141,7 +136,7 @@ with tts.say_stream() as speech:
     speech.wait()
 ```
 
-`AgentFlow` has the same method (see [voice-agent](../voice-agent/SKILL.md)):
+`AgentFlow` has the same method (see `references/voice-agent.md`):
 
 ```python
 with agent.say_stream() as push:
@@ -275,10 +270,10 @@ The rates were measured with [scripts/tts_g2p_intelligibility.py](https://github
 
 ## C API and other bindings
 
-This doc shows only the Python API, apart from the streaming method names above. For C functions such as `moonshine_text_to_speech`, `moonshine_phonemes_to_speech` and `moonshine_get_tts_voices`, see the [C API reference](../reference/c-api/SKILL.md). For class signatures, see the [classes reference](../reference/classes/SKILL.md).
+This doc shows only the Python API, apart from the streaming method names above. For C functions such as `moonshine_text_to_speech`, `moonshine_phonemes_to_speech` and `moonshine_get_tts_voices`, see the C API reference (`references/c-api.md`). For class signatures, see the classes reference (`references/classes.md`).
 
 ## Source docs
 
 Verbatim copies, for details not covered above:
 
-- [using/text-to-speech.md](references/using-text-to-speech.md)
+- `references/docs/using-text-to-speech.md`

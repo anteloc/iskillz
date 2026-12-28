@@ -1,8 +1,3 @@
----
-name: domain-customization
-description: 'Covers adapting Moonshine speech-to-text to a specific domain: supplying a runtime context or a key-terms list to bias recognition toward jargon, names and product terms, tuning the bias strength, measuring the gain on your own data, what long lists cost in accuracy and latency, and retraining or fine-tuning a model on your own data (worked air-traffic-control and VHF examples, shipping the result, pitfalls). Use when transcripts get domain words, names or acronyms wrong, or when a task mentions set_keyterms, set_context, moonshine_transcriber_set_keyterms, moonshine_transcriber_set_context, key terms, hotwords, vocabulary biasing or fine-tuning.'
----
-
 # Domain Customization
 
 Make Moonshine transcribe your domain's jargon, product names, contact names and acronyms correctly. There are two tools for this:
@@ -10,7 +5,7 @@ Make Moonshine transcribe your domain's jargon, product names, contact names and
 - **Runtime context** needs no training. You pass a key-terms list, or a passage of text to pull terms from, and decoding is biased toward those words. It cuts errors on the listed words by up to 40%, adds no latency, and costs very little general accuracy. It only works for words the model can already spell.
 - **Retraining** uses a LoRA adapter or a full fine-tune on your own in-domain audio. Use it to teach a new accent, dialect, acoustic environment (such as VHF radio) or domain convention (such as spelled-out digits).
 
-The two work together: retrain for conventions, then bias toward the names. For loading models and creating transcribers, see [the root skill](../SKILL.md) and [transcription](../transcription/SKILL.md).
+The two work together: retrain for conventions, then bias toward the names. For loading models and creating transcribers, see `SKILL.md` and `references/transcription.md`.
 
 ## Which tool to use
 
@@ -74,7 +69,7 @@ transcriber.set_context(current_page_text)
 | JavaScript | the `options` record | `setKeyterms()`, `setContext()` |
 | C | the options array of `moonshine_load_transcriber_from_files()` / `moonshine_load_transcriber_from_memory_files()` | `moonshine_transcriber_set_keyterms()`, `moonshine_transcriber_set_context()` |
 
-The option names are the same everywhere, because options are plain name/value strings. See [options reference](../reference/options/SKILL.md) and [C API](../reference/c-api/SKILL.md).
+The option names are the same everywhere, because options are plain name/value strings. See options reference (`references/options.md`) and C API (`references/c-api.md`).
 
 ### How it works
 
@@ -270,4 +265,4 @@ bash scripts/quantize-streaming-model.sh ./float
 
 Verbatim copies, for details not covered above:
 
-- [models/domain-customization.md](references/models-domain-customization.md)
+- `references/docs/models-domain-customization.md`

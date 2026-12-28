@@ -1,11 +1,6 @@
----
-name: transcription
-description: 'Covers speech-to-text with Moonshine: transcribing files and live microphone audio, streaming audio into a Stream, and handling the transcript event flow (line started, updated, text changed, completed) through a TranscriptEventListener. Use when a task asks to transcribe audio, add live captions, build real-time speech recognition, or work with Transcriber, MicTranscriber, Stream, TranscriptEventListener, transcript lines and words, add_audio, start and stop, or transcribe_without_streaming.'
----
-
 # Transcription
 
-Turn speech into text with Moonshine. You can transcribe a live microphone with `MicTranscriber`, or feed audio yourself (files, custom capture, several streams) into a `Transcriber`. Results come back as transcript events on a `TranscriptEventListener`. Installing the library and the basic quickstart are covered in the [root skill](../SKILL.md).
+Turn speech into text with Moonshine. You can transcribe a live microphone with `MicTranscriber`, or feed audio yourself (files, custom capture, several streams) into a `Transcriber`. Results come back as transcript events on a `TranscriptEventListener`. Installing the library and the basic quickstart are covered in `SKILL.md`.
 
 ## Choose an entry point
 
@@ -16,7 +11,7 @@ Turn speech into text with Moonshine. You can transcribe a live microphone with 
 | Feed your own audio (WAV, custom pipeline, multiple streams) | `Transcriber` + `add_audio()` |
 | Analyse a finished recording in one call | `Transcriber.transcribe_without_streaming()` |
 
-For per-platform starting points, see the examples in the [root skill](../SKILL.md). To add the library to an app, see [app-integration](../app-integration/SKILL.md).
+For per-platform starting points, see the examples in `SKILL.md`. To add the library to an app, see `references/app-integration.md`.
 
 ## Live microphone transcription
 
@@ -39,7 +34,7 @@ mic.start()
 ```
 
 - `on_text()` runs whenever the in-progress line changes. Use it to refresh live captions.
-- `on_line()` runs once for each finished segment and receives the final line. The underlying fields are listed under `transcript_line_t` in the [C API reference](../reference/c-api/SKILL.md).
+- `on_line()` runs once for each finished segment and receives the final line. The underlying fields are listed under `transcript_line_t` in the C API reference (`references/c-api.md`).
 
 ### Model loading and progress
 
@@ -63,25 +58,25 @@ mic.start()
 |---|---|
 | `.language("en")` | Language to transcribe. Selects the catalog's recommended model (medium streaming for English). Most languages publish only one model. |
 | `.model_arch(...)` | Override the default and pick a specific model size. |
-| `.models_from(...)` | Use a directory of models you already have (see [model-downloads](../model-downloads/SKILL.md)). |
+| `.models_from(...)` | Use a directory of models you already have (see `references/model-downloads.md`). |
 | `.update_interval(...)` | How often the transcript is analysed (default 500 ms). See [Update interval](#update-interval). |
 | `.on_progress(fn)` | `fn(fraction, file)` for model download progress. |
 | `.on_text(fn)` | `fn(text)` each time the in-progress line changes. |
 | `.on_line(fn)` | `fn(line)` once per completed line. |
 
-The model sizes you can choose from are covered in [model-selection](../model-selection/SKILL.md).
+The model sizes you can choose from are covered in `references/model-selection.md`.
 
 ## Feeding your own audio with Transcriber
 
 ### 1. Create the transcriber
 
-First [download the model files](../model-downloads/SKILL.md) and put them where the app can find them. Then pass that path in:
+First download the model files (`references/model-downloads.md`) and put them where the app can find them. Then pass that path in:
 
 ```python
 transcriber = Transcriber(model_path=model_path, model_arch=model_arch)
 ```
 
-If the model isn't found, or anything else goes wrong, the constructor throws an exception that describes the problem. The core library also writes logs to `stderr` or your system's equivalent. For more troubleshooting, see [debugging](../debugging/SKILL.md).
+If the model isn't found, or anything else goes wrong, the constructor throws an exception that describes the problem. The core library also writes logs to `stderr` or your system's equivalent. For more troubleshooting, see `references/debugging.md`.
 
 ### 2. Attach a listener
 
@@ -131,11 +126,11 @@ This example streams a WAV file in chunks to simulate live input:
 
 In a real app, call `add_audio()` from the audio handler that receives data from your source.
 
-The docs only show the import for `MicTranscriber` (`from moonshine_voice import MicTranscriber`). They don't show where `Transcriber`, `TranscriptEventListener` or `load_wav_file` are imported from. Check the [classes reference](../reference/classes/SKILL.md).
+The docs only show the import for `MicTranscriber` (`from moonshine_voice import MicTranscriber`). They don't show where `Transcriber`, `TranscriptEventListener` or `load_wav_file` are imported from. Check the classes reference (`references/classes.md`).
 
 ### Non-streaming transcription
 
-If you already have a complete array of past audio, such as a file or recording, call `transcribe_without_streaming()` on the transcriber instead of the start/add_audio/stop loop. This doc doesn't give its exact signature or return value. See the [classes reference](../reference/classes/SKILL.md).
+If you already have a complete array of past audio, such as a file or recording, call `transcribe_without_streaming()` on the transcriber instead of the start/add_audio/stop loop. This doc doesn't give its exact signature or return value. See the classes reference (`references/classes.md`).
 
 ## Sessions and the transcript
 
@@ -185,10 +180,10 @@ The docs only show the Python method names for the three events in the listener 
 - **Don't count on update events.** Do any final processing in `LineCompleted` / `on_line`, not in `LineTextChanged`.
 - **The first `load()` needs the network.** It blocks while the model downloads. Show progress with `on_progress()`, or point `models_from()` at bundled models.
 - **Release resources.** Call `close()` on `MicTranscriber`, or use a context manager.
-- **Customizing vocabulary or domain** is covered in [domain-customization](../domain-customization/SKILL.md).
+- **Customizing vocabulary or domain** is covered in `references/domain-customization.md`.
 
 ## Source docs
 
 Verbatim copies, for details not covered above:
 
-- [using/transcription.md](references/using-transcription.md)
+- `references/docs/using-transcription.md`

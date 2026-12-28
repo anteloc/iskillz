@@ -1,13 +1,8 @@
----
-name: voice-agent
-description: 'Covers building conversational voice agents with Moonshine: simple and multi-step flows, asking questions, confirmations, spelled input, error handling, speaking a reply while it is being written, and agent setup that ties transcription to text-to-speech. Use when a task asks for a voice assistant, voice-driven form, phone-style dialog, or spoken question and answer, or mentions AgentFlow, Dialog, confirmations, spelled input or streaming a reply to speech.'
----
-
 # Voice Agent
 
-Build conversational voice agents with `AgentFlow`. You write each conversation as a Python generator function that takes a `Dialog`. The runner handles speech recognition, the microphone, semantic intent matching and text-to-speech. This skill covers simple and multi-step flows, questions, confirmations, spelled input, error handling, streaming a language-model reply to speech, and starting the agent.
+Build conversational voice agents with `AgentFlow`. You write each conversation as a Python generator function that takes a `Dialog`. The runner handles speech recognition, the microphone, semantic intent matching and text-to-speech. This guide covers simple and multi-step flows, questions, confirmations, spelled input, error handling, streaming a language-model reply to speech, and starting the agent.
 
-For installation and the basic transcription pattern, see [moonshine-voice](../SKILL.md).
+For installation and the basic transcription pattern, see `SKILL.md`.
 
 ## Quick start
 
@@ -40,7 +35,7 @@ A minimal agent has three parts: flow functions, `listen_for()` registrations, a
     agent_flow.start_listening()
 ```
 
-The docs do not show the import lines for `AgentFlow`, `Dialog` or `SPELLED`. Check the `moonshine_voice` package, or see [reference/classes](../reference/classes/SKILL.md).
+The docs do not show the import lines for `AgentFlow`, `Dialog` or `SPELLED`. Check the `moonshine_voice` package, or see reference/classes (`references/classes.md`).
 
 ## Core concepts
 
@@ -213,7 +208,7 @@ Every configuration method returns the runner, so you can chain them. Each one h
 
 Lifecycle:
 
-1. On first use, `start_listening()` downloads the embedding model used for matching, the speech-to-text model for your language and a synthesizer. For control over downloads, see [model-downloads](../model-downloads/SKILL.md).
+1. On first use, `start_listening()` downloads the embedding model used for matching, the speech-to-text model for your language and a synthesizer. For control over downloads, see `references/model-downloads.md`.
 2. `start_listening()` returns right away. Speech arrives on the audio thread and drives the flows from there, so your main thread is free to sleep, run a UI or do other work.
 3. Call `close()` when you are done.
 
@@ -233,13 +228,13 @@ Lifecycle:
 ## Related
 
 - Full sample app: https://github.com/moonshine-ai/pi-help-bot
-- Choosing voices and the synthesizer: [text-to-speech](../text-to-speech/SKILL.md)
-- Recognition models and languages: [model-selection](../model-selection/SKILL.md)
-- Improving recognition of domain terms: [domain-customization](../domain-customization/SKILL.md)
-- `AgentFlow` and `Dialog` class details: [reference/classes](../reference/classes/SKILL.md)
+- Choosing voices and the synthesizer: `references/text-to-speech.md`
+- Recognition models and languages: `references/model-selection.md`
+- Improving recognition of domain terms: `references/domain-customization.md`
+- `AgentFlow` and `Dialog` class details: reference/classes (`references/classes.md`)
 
 ## Source docs
 
 Verbatim copies, for details not covered above:
 
-- [using/conversational-agent.md](references/using-conversational-agent.md)
+- `references/docs/using-conversational-agent.md`

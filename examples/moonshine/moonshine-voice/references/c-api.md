@@ -1,11 +1,6 @@
----
-name: c-api
-description: 'Reference for the Moonshine C API: constants (version, model architectures, error codes, flags), data structures (moonshine_option_t, transcript_word_t, speaker_span_t, transcript_line_t, transcript_t, moonshine_speech_clip_t), utilities, transcriber loading and streaming (moonshine_load_transcriber_from_files, moonshine_create_stream, moonshine_transcribe_add_audio_to_stream, moonshine_transcribe_stream), embeddings (moonshine_calculate_embedding, moonshine_calculate_embedding_distance), speech clips, text to speech (moonshine_create_tts_synthesizer_from_files, moonshine_text_to_speech, moonshine_tts_split_utterances), grapheme to phonemes and model download manifests. Use when writing C or C++ code or new bindings against Moonshine, or when checking ownership and freeing rules (moonshine_free_buffer, moonshine_free_transcriber).'
----
-
 # Moonshine C API Reference
 
-This is a compact reference for `core/moonshine-c-api.h`, the portable ABI underneath every Moonshine binding (Python, Swift, Java/Android, JavaScript/WASM, C++). Use it to write C or C++ code against Moonshine, to build a new binding, or to check who owns a buffer and how to free it. For application code, prefer the higher-level bindings (see [classes](../classes/SKILL.md)). Option keys passed through `moonshine_option_t` are listed in [options](../options/SKILL.md).
+This is a compact reference for `core/moonshine-c-api.h`, the portable ABI underneath every Moonshine binding (Python, Swift, Java/Android, JavaScript/WASM, C++). Use it to write C or C++ code against Moonshine, to build a new binding, or to check who owns a buffer and how to free it. For application code, prefer the higher-level bindings (see `references/classes.md`). Option keys passed through `moonshine_option_t` are listed in `references/options.md`.
 
 ## Core conventions
 
@@ -127,7 +122,7 @@ Streaming guarantees:
 - Line indexes stay stable across calls.
 - Speaker spans inside `diarization_cluster_window_sec` (default 120 s) can still move, merge, split or change speaker. Older spans are frozen.
 
-Bindings turn these flags into events such as `LineStarted`, `LineUpdated`, `LineTextChanged`, `LineSpeakersChanged` and `LineCompleted` (see [transcription](../../transcription/SKILL.md)).
+Bindings turn these flags into events such as `LineStarted`, `LineUpdated`, `LineTextChanged`, `LineSpeakersChanged` and `LineCompleted` (see `references/transcription.md`).
 
 **`transcript_word_t`**
 
@@ -473,13 +468,13 @@ int32_t moonshine_get_embedding_catalog(char **out_catalog_json);
 
 | Call | Notes |
 | --- | --- |
-| `moonshine_get_stt_dependencies()` | `language` is a code (`"en"`) or English name (`"English"`) and must not be empty. Returns one group, plus an optional spelling-model group. Only options that change the file set are honored (see [options](../options/SKILL.md)). |
+| `moonshine_get_stt_dependencies()` | `language` is a code (`"en"`) or English name (`"English"`) and must not be empty. Returns one group, plus an optional spelling-model group. Only options that change the file set are honored (see `references/options.md`). |
 | `moonshine_get_embedding_dependencies()` | `model_name` such as `"embeddinggemma-300m"`; `NULL` means the default model. Accepts `variant` / `model_variant`. |
 | `moonshine_get_diarization_dependencies()` | Two files, about 8.2 MB. Needed for `identify_speakers=true` since 26.8: without them the transcriber now fails to load. Point the `diarization_model_dir` option at them, or pass them to `moonshine_load_transcriber_from_memory_files()`. |
 | `moonshine_get_stt_catalog()` | `{"languages":[{"code","english_name","models":[{"model_arch","download_url","is_default"}]}]}` |
 | `moonshine_get_embedding_catalog()` | `{"models":[{"name","english_name","download_url","variants","default_variant"}]}` |
 
-How to drive downloads from these manifests is covered in [model-downloads](../../model-downloads/SKILL.md).
+How to drive downloads from these manifests is covered in `references/model-downloads.md`.
 
 ## Common pitfalls
 
@@ -496,4 +491,4 @@ The long tail, including full prose for every argument, is in the verbatim `api/
 
 Verbatim copies, for details not covered above:
 
-- [api/c-api.md](references/api-c-api.md)
+- `references/docs/api-c-api.md`

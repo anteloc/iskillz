@@ -1,11 +1,6 @@
----
-name: model-selection
-description: 'Covers choosing a Moonshine model: the current and deprecated speech-to-text models with their sizes and languages, word error rate accuracy on LibriSpeech and other languages, speed and accuracy benchmarks with Whisper comparisons, quantized variants, and where the models are published on HuggingFace. Use when a task asks which model size or language model to use, how accurate or fast Moonshine is, how to trade latency for accuracy, whether to use a quantized model, or where to find the models on HuggingFace.'
----
-
 # Choosing a Moonshine Model
 
-Use this skill to pick a Moonshine speech-to-text model by language, size, accuracy, latency and license. It also covers how to read and reproduce the accuracy figures, what quantization does to the shipped models, and where the models are published on HuggingFace. To download a model once you have chosen one, see [model-downloads](../model-downloads/SKILL.md). For basic setup, see the [root skill](../SKILL.md).
+Use this guide to pick a Moonshine speech-to-text model by language, size, accuracy, latency and license. It also covers how to read and reproduce the accuracy figures, what quantization does to the shipped models, and where the models are published on HuggingFace. To download a model once you have chosen one, see `references/model-downloads.md`. For basic setup, see the `SKILL.md`.
 
 ## Quick decision guide
 
@@ -72,7 +67,7 @@ These scores come from `scripts/eval-model-accuracy.py`, which uses a character-
 
 The most common hallucination is endlessly repeating the last few words. The library catches it by flagging segments with an unusually high number of tokens per second. Languages without Latin script produce many more tokens per second, so the default threshold cuts off valid output.
 
-For Arabic, Japanese, Korean, Mandarin and Ukrainian, set the [`max_tokens_per_second` transcriber option](../reference/classes/SKILL.md) to `13.0` when you create the transcriber. English, Spanish, German, Vietnamese and Tagalog do not need this.
+For Arabic, Japanese, Korean, Mandarin and Ukrainian, set the `max_tokens_per_second` transcriber option (`references/classes.md`) to `13.0` when you create the transcriber. English, Spanish, German, Vietnamese and Tagalog do not need this.
 
 ## Accuracy
 
@@ -165,7 +160,7 @@ The benchmark reports three figures:
 
 | Argument | Purpose |
 | -------- | ------- |
-| `--model-path`, `--model-arch` | Use a [downloaded model](../model-downloads/SKILL.md). The default is Tiny English. |
+| `--model-path`, `--model-arch` | Use a downloaded model (`references/model-downloads.md`). The default is Tiny English. |
 | `--wav-path` | Different recording. The default is `test-assets/two_cities.wav`. |
 | `--transcription-interval` | How often the transcript updates. The default is 0.5 seconds. Longer intervals save a little compute but update more slowly. |
 
@@ -210,9 +205,9 @@ The benchmark targets live use: phrases of 1–10 seconds that need fast respons
 
 Verbatim copies, for details not covered above:
 
-- [models/index.md](references/models-index.md)
-- [models/available-models.md](references/models-available-models.md)
-- [models/accuracy.md](references/models-accuracy.md)
-- [using/benchmarks.md](references/using-benchmarks.md)
-- [models/quantization.md](references/models-quantization.md)
-- [models/huggingface.md](references/models-huggingface.md)
+- `references/docs/models-index.md`
+- `references/docs/models-available-models.md`
+- `references/docs/models-accuracy.md`
+- `references/docs/using-benchmarks.md`
+- `references/docs/models-quantization.md`
+- `references/docs/models-huggingface.md`

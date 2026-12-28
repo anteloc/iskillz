@@ -1,57 +1,40 @@
-# Writing one skill of a skill tree
+# Writing one file of a skill
 
-You write the body of one SKILL.md in a skill tree generated from API docs.
-An agent reads it when its task matches the skill's description, so it must
-get that agent from "I need to do X" to working code.
+You write the body of one file of a skill generated from API docs. It is one
+of two kinds, and your assignment says which:
+
+- **The root**, `SKILL.md`: an agent reads it whole as soon as the skill
+  triggers, so it must get that agent oriented in the API and to the right
+  topic.
+- **A topic guide**, `references/<topic>.md`: an agent opens it when its task
+  matches the topic, with `SKILL.md` (and, for a sub-topic, its parent topic)
+  already read. It must get that agent from "I need to do X" to working code.
 
 ## Output
 
 Your answer is **only** the markdown body:
 
 - No YAML frontmatter, and no code fence around the whole answer.
-- Do **not** write a subskills list or a source docs list: both are appended
-  automatically after your text, with links.
-- Start with `# <Title>` and a short paragraph saying what this skill lets
+- Do **not** write a topic index, a related-topics list or a source docs
+  list: they are added automatically after your text, with paths.
+- Start with `# <Title>` and a short paragraph saying what this file lets
   the agent do.
 
 ## Content
 
-- **Root skill:** the mental model and the concepts every subskill relies on:
-  what the API is, how to install it, the canonical usage pattern, shared
+- **Root:** the mental model and the concepts every topic relies on: what
+  the API is, how to install it, the canonical usage pattern, shared
   conventions (naming across languages, error handling, lifecycle). End with
-  a short "which subskill for which task" guide if the descriptions alone
-  are not enough.
-- **Task skill:** task-oriented. Steps, a minimal working example, the
+  a short "which topic for which task" guide if the index descriptions alone
+  are not enough. Keep it under 200 lines: `SKILL.md` also holds the topic
+  index, and the whole file must stay under 500 lines and about 5000 tokens.
+- **Task topic:** task-oriented. Steps, a minimal working example, the
   options and parameters that matter, common pitfalls and errors.
-- **Reference skill:** a compact, scannable summary (tables, signatures).
+- **Reference topic:** a compact, scannable summary (tables, signatures).
   Point to the verbatim copy for the long tail instead of trying to fit
   everything.
-- Do not repeat what the parent skills cover; refer to it in one line.
-
-**Mandatory in every root skill:** include the section below, verbatim, in
-the root skill's body, after the concepts and usage guidance, so agents
-using the generated API skill honour the same coding rules. Subskills
-inherit it from the root: do not repeat it there.
-
-```markdown
-## Coding Golden Rules (MANDATORY)
-
-Always honour these when writing code:
-
-- **KISS:** do **NOT** write **overcomplicated** code!
-- **Principle of Least Surprise:** do **NOT** surprise other code readers!
-- Make code **intuitive:**
-    - So **familiar** it's easy to **learn**.
-    - So **simple** it's easy to **understand**.
-    - So **idiomatic** it's easy to **read and write**.
-    - So **self-explanatory** that **code documentation** is mostly **code itself**.
-    - So **lean** there is **just what's needed**, no more no less.
-- **Add code comments** for other agents to follow:
-    - **ONLY** when strictly required, i.e. when code itself would't be enough.
-    - **Helpful** for **understanding the codebase.**
-    - **Useful** to resume work by other agents.
-    - **Same intuitiveness principles** as for code.
-```
+- Do not repeat what `SKILL.md` or the parent topic covers; refer to it in
+  one line.
 
 ## Accuracy
 
@@ -64,14 +47,27 @@ Always honour these when writing code:
   others differ (e.g. `on_text` → `onText`).
 - If the docs are unclear or incomplete on a point, say so rather than guess.
 
-## Links
+## Paths and links
 
-- Rewrite links between docs into links to the skill that holds that doc,
-  using the relative paths in your assignment (drop `#anchors`).
+Every file of the skill is listed in `SKILL.md`, one hop from it. Name the
+file that holds a doc, using the paths in your assignment (drop `#anchors`):
+
+- **In the root,** link with paths from the skill root:
+  `[voice-agent](references/voice-agent.md)`.
+- **In a topic,** write the path from the skill root in backticks, never a
+  markdown link (a relative link would resolve from `references/`):
+  "see `references/<topic>.md`". Agents are told the skill's base
+  directory, and `SKILL.md` may be out of their context by then.
+- Verbatim copies of the source docs are under `references/docs/`. Over 300
+  lines, they start with a contents list giving line numbers: name the
+  section to read ("the `Options` section of
+  `references/docs/<doc>.md`") rather than sending the agent through
+  the whole file.
 - Keep external `https://` links. Drop images and links to docs that are
-  not in the tree.
+  not in the skill.
 
 ## Style
 
-- Under 300 lines; 500 is a hard limit. Lead with what is needed most often.
+- Topics: under 300 lines; 500 is a hard limit. Lead with what is needed most
+  often.
 - Imperative voice, short sentences, tables for option lists.

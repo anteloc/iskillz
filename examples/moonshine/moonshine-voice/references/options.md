@@ -1,13 +1,8 @@
----
-name: options
-description: 'Reference for the option names and values Moonshine accepts: shared options, speech-to-text options, text-to-speech options, grapheme-to-phoneme roots, runtime, lexicon and model path overrides and language feature flags, embedding options, speech clip extraction options, and the download manifest functions. Use when a task needs to set, look up or validate a specific option passed as moonshine_option_t or as keyword options in a binding.'
----
-
 # Moonshine Options
 
 Use this catalog to find the option keys Moonshine constructors accept. Most constructors take a string-to-string options map: a Python dict, a `moonshine_option_t` array in C, or name/value pairs in other bindings. At the ABI, every value is a string. Bindings may accept bools and numbers and convert them to strings for you.
 
-For constructor signatures, see [classes](../classes/SKILL.md) and the [C API](../c-api/SKILL.md).
+For constructor signatures, see `references/classes.md` and the C API (`references/c-api.md`).
 
 ## Where options go
 
@@ -43,7 +38,7 @@ A common parser removes `log_api_calls` before API-specific parsing. `ort_provid
 | `skip_transcription` | false | Runs only VAD and segmentation, with no STT. Use each line's audio buffer for further processing. |
 | `max_tokens_per_second` | `6.5` | Cuts decoder loops short when the token rate looks pathological. Use about `13.0` for many non-Latin languages. |
 | `use_speculative_decoding` | true | For streaming: checks the previous hypothesis and continues from the first mismatch. When false, decoding falls back to greedy redecode from BOS. |
-| `keyterms` | (none) | Comma-separated terms to bias towards (streaming architectures only). See [Domain Customization](../../domain-customization/SKILL.md). You can also set these at runtime with `set_keyterms` / `moonshine_transcriber_set_keyterms()`. |
+| `keyterms` | (none) | Comma-separated terms to bias towards (streaming architectures only). See Domain Customization (`references/domain-customization.md`). You can also set these at runtime with `set_keyterms` / `moonshine_transcriber_set_keyterms()`. |
 | `keyterm_boost` | `2.0` | Strength of key-term biasing. Raise it towards 4.0 to favor the list at the cost of surrounding words. Lower it towards 1.0 for the reverse. Biasing stops working above 4.0. |
 | `context` | (none) | Free-form text that key terms are picked out of, for when you have context but no list (streaming architectures only). The terms are added to any `keyterms`. You can also set this at runtime with `set_context` / `moonshine_transcriber_set_context()`. |
 | `context_max_terms` | `200` | Maximum number of terms taken from `context`. Keep it modest, because a longer list costs accuracy on the words you did not list. |
@@ -104,7 +99,7 @@ The shared keys `log_api_calls`, `ort_providers` and `coreml_cache_dir` are also
 Notes:
 - The shared root aliases and ORT keys are also accepted.
 - Unknown TTS keys are passed on to the G2P parser, so the G2P keys below also work in TTS options.
-- Creating a synthesizer from memory uses file map keys (e.g. `kokoro/prosody.model.ort`, `zipvoice/clone_audio`, `phonon/voice`, `clone_asr/...`) instead of option names. See `moonshine_create_tts_synthesizer_from_memory` in the [C API](../c-api/SKILL.md).
+- Creating a synthesizer from memory uses file map keys (e.g. `kokoro/prosody.model.ort`, `zipvoice/clone_audio`, `phonon/voice`, `clone_asr/...`) instead of option names. See `moonshine_create_tts_synthesizer_from_memory` in the C API (`references/c-api.md`).
 
 ## Grapheme to Phonemes
 
@@ -185,7 +180,7 @@ TTS-only keys, such as `voice` and the Piper/Kokoro paths, are ignored when list
 
 ## Download manifests
 
-For how-to steps, see [model downloads](../../model-downloads/SKILL.md).
+For how-to steps, see model downloads (`references/model-downloads.md`).
 
 ### Speech to Text: `moonshine_get_stt_dependencies()`
 
@@ -200,7 +195,7 @@ You can pass the same option list you use to load the model. Only these keys cha
 
 ### TTS and G2P dependency and voice listing
 
-Use the TTS and G2P keys above (`voice`, `g2p_root` and related) with `moonshine_get_tts_dependencies()`, `moonshine_get_tts_voices()` and `moonshine_get_g2p_dependencies()`. See the [C API](../c-api/SKILL.md).
+Use the TTS and G2P keys above (`voice`, `g2p_root` and related) with `moonshine_get_tts_dependencies()`, `moonshine_get_tts_voices()` and `moonshine_get_g2p_dependencies()`. See the C API (`references/c-api.md`).
 
 ## Pitfalls
 
@@ -215,4 +210,4 @@ Use the TTS and G2P keys above (`voice`, `g2p_root` and related) with `moonshine
 
 Verbatim copies, for details not covered above:
 
-- [api/options.md](references/api-options.md)
+- `references/docs/api-options.md`
