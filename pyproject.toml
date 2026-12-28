@@ -1,7 +1,7 @@
 [project]
 name = "iskillz"
 version = "0.1.0"
-description = "Turn API docs into installable agent skill trees"
+description = "Turn API docs into installable agent skills"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

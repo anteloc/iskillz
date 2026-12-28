@@ -77,13 +77,24 @@ def nav_item(title: str, path: str | None, children: list) -> dict:
 
 def fetch(source: str, out: Path, ref: str | None = None, path: str | None = None,
           refresh: bool = False, max_pages: int = 500) -> dict:
-    """Make the docs available as markdown; return {"root": <root .md>, ...}."""
+    """Make the docs available as markdown; return {"root": <root .md>, ...}.
+
+    A workspace belongs to one build of one source: its plan and answers are
+    only valid for these docs, so another source is refused, not refetched.
+    """
     work = out / "fetch"
     cache = work / "fetch.json"
+    if not is_remote(source):
+        source = str(Path(source).expanduser().resolve())
     key = {"source": source, "ref": ref, "path": path}
-    if cache.is_file() and not refresh and is_remote(source):  # local files may change
+    if cache.is_file():
         cached = json.loads(cache.read_text())
-        if cached.get("key") == key and Path(cached["result"]["root"]).is_file():
+        if (old := cached.get("key", {})) != key:
+            built = " ".join(str(v) for v in (old.get("source"), old.get("ref"), old.get("path")) if v)
+            raise Error(f"workspace {out} belongs to the build of {built}: "
+                        "use a new -o workspace (or delete this one)")
+        # Local files may change: only a remote fetch is reused.
+        if not refresh and is_remote(source) and Path(cached["result"]["root"]).is_file():
             return cached["result"] | {"cached": True}
     if work.exists():
         shutil.rmtree(work)

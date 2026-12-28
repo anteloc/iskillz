@@ -39,11 +39,15 @@ graph TD
 
 ```mermaid
 graph TD
-  root["acme-weather/SKILL.md<br/><i>agents start here</i>"] --> setup["setup/SKILL.md"]
-  root --> forecasts["forecasts/SKILL.md"]
-  root --> reference["reference/SKILL.md"]
-  reference --> errors["errors/SKILL.md"]
+  root["acme-weather/SKILL.md<br/><i>agents start here</i>"] --> setup["references/setup.md"]
+  root --> forecasts["references/forecasts.md"]
+  root --> reference["references/reference.md"]
+  root --> errors["references/errors.md"]
+  root --> docs["references/docs/*.md<br/><i>verbatim source docs</i>"]
 ```
+
+One `SKILL.md`, with an index of topic guides, each one link away from it, as
+the [Agent Skills specification](https://agentskills.io/specification) asks.
 
 ## How it works
 
@@ -52,7 +56,7 @@ In broad terms, the agent given **iskillz** will use its tooling to:
 - Get the **root document** for the target API docs.
 - Analyze them and build a **taxonomy** for those.
 - From this one, **derive a new taxonomy** for a new **API skill**.
-- Build the required **SKILL.md documents** and **organize** them accordingly.
+- Write the new skill's **SKILL.md** and one **topic guide** per task, all linked from it.
 
 The **creation pipeline** would be as follows:
 
@@ -65,11 +69,11 @@ graph TD
   end
   subgraph a1["Your agent"]
     direction LR
-    plan["plan<br/>taxonomy → skill tree plan"] --> generate["generate<br/>write one SKILL.md per skill tree node,<br/>from its source docs"]
+    plan["plan<br/>taxonomy → skill plan"] --> generate["generate<br/>write SKILL.md and one topic guide<br/>per task, from its source docs"]
   end
   subgraph t2["Tooling (skilltree.py)"]
     direction LR
-    check["check<br/>validate the skill tree"] --> install["install<br/>into your project's skills directory"]
+    check["check<br/>validate the skill"] --> install["install<br/>into your project's skills directory"]
   end
   subgraph a2["Your agent"]
     use["read the new API skill,<br/>use it on your project"]
@@ -195,8 +199,8 @@ iskillz/
 │   │   ├── bootstrap.py     # first run: installs requirements.txt into a private virtualenv
 │   │   └── requirements.txt # runtime Python packages
 │   ├── references/
-│   │   ├── planning.md      # agent rules: docs taxonomy -> skill tree plan
-│   │   ├── writing.md       # agent rules: writing one SKILL.md
+│   │   ├── planning.md      # agent rules: docs taxonomy -> skill plan
+│   │   ├── writing.md       # agent rules: writing SKILL.md or a topic guide
 │   │   └── adding-tools.md  # how to add and register new tools
 │   ├── LICENSE              # copy of the root license, shipped with the skill
 │   └── CC-BY-SA-4.0         # copy of the root license, shipped with the skill
@@ -207,6 +211,8 @@ iskillz/
 ├── examples/mujoco/         # worked example on the MuJoCo docs
 ├── examples/pyldraw3/       # worked example on the pyldraw3 docs
 ├── examples/typesafe-jev/   # worked example on the TypeSafe Jev API docs
+│                            # (all but moonshine predate the one-SKILL.md layout:
+│                            #  they still nest a SKILL.md per topic)
 ├── pyproject.toml           # dev environment (optional, uv)
 ├── uv.lock                  # lockfile for the dev environment (uv)
 ├── LICENSE                  # AGPL-3.0 (code)

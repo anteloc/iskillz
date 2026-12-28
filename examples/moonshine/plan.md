@@ -1,4 +1,4 @@
-# Skill tree plan
+# Skill plan
 
 ```mermaid
 graph LR
@@ -19,7 +19,7 @@ graph LR
   n0 --> n7
   n8["<b>debugging</b><br/><small>using/debugging.md</small>"]
   n0 --> n8
-  n9["<b>reference</b><br/><small></small>"]
+  n9["<b>reference</b>"]
   n0 --> n9
   n10["<b>classes</b><br/><small>api/classes.md</small>"]
   n9 --> n10

@@ -3,21 +3,22 @@ name: iskillz
 license: AGPL-3.0
 description: >
   Turn API docs (markdown, e.g. a mkdocs site, from a git repo or a local
-  folder) into an installable tree of agent skills: a root SKILL.md with the
-  API's core concepts and linked subskills for each task, so agents load only
-  the part of the API a task needs. Use when the user wants to make a skill
-  from API documentation or install a generated skill tree. Also use when
-  working in a project that needs a library, SDK or API you have no skill for
-  and whose docs are large or unfamiliar (the user names it, or the code
-  starts depending on it): fetch its docs, build its skill tree and install it
-  into that project.
+  folder) into an installable agent skill: one SKILL.md with the API's core
+  concepts and an index of topic guides in references/, one per task, plus
+  verbatim copies of the docs, so agents load only the part of the API a task
+  needs. Use when the user wants to make a skill from API documentation or
+  install a generated skill. Also use when working in a project that needs a
+  library, SDK or API you have no skill for and whose docs are large or
+  unfamiliar (the user names it, or the code starts depending on it): fetch
+  its docs, build its skill and install it into that project.
 ---
 
-# iskillz: API docs → skill tree
+# iskillz: API docs → skill
 
 Large API docsets bloat an agent's context and mix concerns. This skill
-turns a docs tree into a **skill tree** that agents navigate like a person
-navigates the docs: start at the root, open only the subskill for the task.
+turns a docs tree into **one skill** that agents navigate like a person
+navigates the docs: `SKILL.md` holds the core concepts and an index of
+topics, and agents open only the topic guide the task needs.
 
 Run the script with Python 3.11+ (`python` instead of `python3` on
 Windows). Nothing to install first: on its first run it installs its own
@@ -63,31 +64,37 @@ the task needs an API that has no skill yet.
 
    Pick the version the project uses: a tag (`--ref v1.2.3`, or in the
    URL) for a repo, the matching version path (`/en/1.2.3/`) for a site.
-4. **Build and install.** Keep the workspace out of the project
-   (`~/.cache/iskillz/<api>`), and install into the project:
+4. **Build and install.** Build in a new, empty temporary workspace outside
+   the project (your scratchpad, or `mktemp -d`), and install into the
+   project:
 
    ```bash
    python3 <skill-dir>/scripts/skilltree.py build <source> \
-       -o ~/.cache/iskillz/<api> --project <project-dir>
+       -o <tmp-workspace> --project <project-dir>
    ```
 
    **You** do the planning and writing: run it without `--agent`. It does
    the mechanical steps, then stops at the first step that needs judgment
    and prints `pending:` prompt files. For each one, read it, do what it
    says, and write the answer to the path at its end. Then run the same
-   `build` command again. It goes plan → skills → check → install, stopping
-   twice (once for the plan, once for the skill bodies), and is done when it
-   prints `installed:`. The skill prompts are independent: if you can run
+   `build` command again. It goes plan → bodies → check → install, stopping
+   twice (once for the plan, once for the bodies of SKILL.md and the
+   topics), and is done when it prints `installed:`. The skill prompts are independent: if you can run
    subagents, give each one a prompt file and its answer path, in parallel.
    Show the user `taxonomy.md` and `plan.md` (mermaid diagrams) on the way.
+
+   A workspace belongs to one build: re-run with the same `-o` until it
+   prints `installed:`, then delete it. Never reuse it for another project
+   or source (`fetch` refuses one). To update the skill later (a new API
+   version, a new iskillz), build again into a new workspace.
 
    `--project` installs into `<project-dir>/<agent-dir>/skills/` for each
    agent config directory the project has (`.claude`, `.agents`, `.qwen`,
    `.codex`, `.gemini`, `.opencode`). If it has none, use
    `--to <project-dir>/.claude/skills` (or your agent's equivalent).
 5. **Use it.** The new skill is in the project now, but agents usually
-   load skills only at session start. Read its root `SKILL.md` and follow
-   the links to the subskill your task needs, then carry on with the
+   load skills only at session start. Read its `SKILL.md`, then the topic
+   guide in `references/` that your task needs, and carry on with the
    original task. Tell the user it was installed (and that they can commit
    it, so the whole team gets it).
 
@@ -104,7 +111,7 @@ Every step reads and writes files in a workspace (`-o/--out`, default
 | 0. Fetch | `fetch <source>` | `source/` (git only), root doc path | script |
 | 1. Map | `map <root.md>` | `taxonomy.json`, `taxonomy.md` | script |
 | 2. Plan | `plan` | `plan.json`, `plan.md` | you (or `--agent`) |
-| 3. Generate | `generate` | `<skill-name>/**/SKILL.md` | you (or `--agent`) |
+| 3. Generate | `generate` | `<skill-name>/SKILL.md`, `references/` | you (or `--agent`) |
 | 4. Check | `check <out>/<skill-name>` | report | script |
 | 5. Package | `package <out>/<skill-name>` | `<skill-name>.zip` | script |
 | 6. Install | `install <dir-or-zip> --to <skills-dir> \| --project <dir>` | skill copy | script |
@@ -127,8 +134,9 @@ All commands accept `--json`, and exit non-zero on failure.
 ### 0. Fetch
 
 Gets the docs as markdown and prints the `root` doc to pass to `map`. All
-of it goes in `<out>/fetch/`: a remote source is reused on later runs unless
-`--refresh`. The source can be:
+of it goes in `<out>/fetch/`: a remote source is reused when the same build
+runs again, unless `--refresh`. A workspace with another source is refused.
+The source can be:
 
 | Source | Example | What happens |
 | --- | --- | --- |
@@ -159,43 +167,47 @@ mermaid diagram) before planning.
 
 ### 2. Plan
 
-You (or the `--agent`) group the docs into a skill tree following
+You (or the `--agent`) group the docs into a skill following
 [references/planning.md](references/planning.md); the prompt is
-`<out>/prompts/plan.md`, the answer `<out>/answers/plan.json`: root = core concepts, one
-subskill per task, reference pages in their own branch, non-usage pages
+`<out>/prompts/plan.md`, the answer `<out>/answers/plan.json`: root (SKILL.md)
+= core concepts, one topic per task, at most one level of sub-topics
+(e.g. a reference topic with one child per large page), non-usage pages
 (license, support, ...) left out. Review `plan.md` with the user. Edit
 `plan.json` by hand when needed: `generate` re-validates it.
 
 ### 3. Generate
 
-You (or the `--agent`, `-j` in parallel, default 4) write each node's body
-following [references/writing.md](references/writing.md), from that node's
-source docs: one prompt per node in `<out>/prompts/<skill>/.../<node>.md`,
-answers in `<out>/answers/` at the same paths.
+You (or the `--agent`, `-j` in parallel, default 4) write the body of
+`SKILL.md` and of each topic guide following
+[references/writing.md](references/writing.md), from that node's source docs:
+one prompt per node in `<out>/prompts/<skill>/.../<node>.md`, answers in
+`<out>/answers/` at the same paths.
 
-**Mandatory:** the root SKILL.md of every generated API skill must include
-the **Coding Golden Rules (MANDATORY)** section, verbatim, so agents using
-that skill write better code. Its exact text is in
-[references/writing.md](references/writing.md), which every generate prompt
-includes. Subskills inherit it from the root: do not repeat it there.
-
-The script adds the frontmatter, a linked **Subskills** list, and verbatim
-copies of the source docs under `references/`. Rewrite single nodes with
-`--only <name> ...`. Saved answers are reused on later runs: `--redo` asks
-again (writes fresh prompts, or re-asks the `--agent`). To regenerate from
-scratch, delete `<out>/<skill-name>` and `<out>/answers/` first (`generate`
-does not remove skills that left the plan).
+Once every body is answered, the script rebuilds `<out>/<skill-name>/` from
+scratch: `SKILL.md` gets the frontmatter and a **Topics** index (each topic
+with the verbatim docs it draws on), each topic guide goes to
+`references/<topic>.md`, and each source doc is copied once to
+`references/docs/` (with a contents list giving line numbers on top of those
+over 300 lines). Rewrite single nodes with `--only <name> ...`. Saved answers
+are reused on later runs: `--redo` asks again (writes fresh prompts, or
+re-asks the `--agent`). Make lasting edits in `<out>/answers/`: the skill
+directory is rewritten on every run.
 
 ### 4. Check
 
-Runs the official [`skills-ref`](https://agentskills.io) validator on every
-SKILL.md, then checks local links, the 500-line limit, and that every
-subskill is linked from its parent. Fix problems with `generate --only` or by
-editing the file.
+Runs the official [`skills-ref`](https://agentskills.io) validator on
+`SKILL.md`, then checks the layout the
+[spec](https://agentskills.io/specification) asks for: one `SKILL.md` (no
+nested ones), under 500 lines and about 5000 tokens, every file in
+`references/` linked from it (one hop), and every link in `SKILL.md` and
+every `references/...` path in it and in the topic guides pointing to a file
+that exists (topic guides name files from the skill root, in backticks, not
+as links). Fix problems with `generate --only`
+or by editing the answer.
 
 ### 5. Package
 
-Checks the tree (as in step 4), then zips it into a single installer with
+Checks the skill (as in step 4), then zips it into a single installer with
 one top-level `<skill-name>/` folder (`-o` sets the zip path). That is the
 layout skill upload forms expect, and what `install` accepts, so share the
 zip instead of a folder.
@@ -224,17 +236,19 @@ so whoever runs it chooses, and knows, which agent writes the skill.
 
 ```
 <out>/
+├── fetch/                        the docs, as markdown
 ├── taxonomy.json / taxonomy.md   docs tree (+ mermaid)
-├── plan.json / plan.md           skill tree (+ mermaid)
+├── plan.json / plan.md           skill plan: root and topics (+ mermaid)
 ├── prompts/ , answers/           judgment tasks and their answers (plan.json, <skill>/**.md)
 └── <api-name>/                   the skill to install
-    ├── SKILL.md                  core concepts + Coding Golden Rules + Subskills list
-    ├── references/               verbatim source docs
-    └── <task>/SKILL.md           subskill, same shape, nested
+    ├── SKILL.md                  core concepts + Topics index
+    └── references/
+        ├── <topic>.md            one guide per topic (sub-topics too)
+        └── docs/                 verbatim source docs
 ```
 
-Subskills are plain SKILL.md files in subdirectories, linked from their
-parent. Agents discover only the root skill and follow the links on demand.
+Agents pick the skill by its description, read `SKILL.md` when it triggers,
+and open the topic guides it lists. Every file is one link from `SKILL.md`.
 
 Worked example: [examples/moonshine/](https://github.com/anteloc/iskillz/tree/master/examples/moonshine) (Moonshine Voice).
 
