@@ -4,6 +4,7 @@ Sources:
   local path    a root .md/.rst/.html file or a docs folder
   git           a repo URL, or a GitHub/GitLab .../tree|blob/<ref>/<path> URL
                 (sparse, shallow checkout of just the docs folder)
+  text URL      a Markdown index and linked pages, or a single plain text document
   website       a docs page URL (e.g. a Sphinx or mkdocs site): the pages its
                 sidebar nav lists are downloaded (or, without a nav, the pages
                 linked below the start page's folder)
@@ -93,8 +94,13 @@ def fetch(source: str, out: Path, ref: str | None = None, path: str | None = Non
             raise Error(f"workspace {out} belongs to the build of {built}: "
                         "use a new -o workspace (or delete this one)")
         # Local files may change: only a remote fetch is reused.
-        if not refresh and is_remote(source) and Path(cached["result"]["root"]).is_file():
-            return cached["result"] | {"cached": True}
+        result = cached["result"]
+        is_markdown = (result.get("format") == "markdown"
+                       or (result.get("format") == "text"
+                           and urllib.parse.urlsplit(source).path.lower().endswith("/llms.txt")))
+        same_limit = not is_markdown or result.get("crawl_limit") == max_pages
+        if not refresh and same_limit and is_remote(source) and Path(result["root"]).is_file():
+            return result | {"cached": True}
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -448,8 +454,17 @@ def http_get(url: str) -> tuple[str, str, str]:
             final = resp.geturl()
     except (urllib.error.URLError, TimeoutError) as exc:
         raise Error(f"GET {url}: {exc}")
-    charset = re.search(r"charset=([\w-]+)", ctype)
-    return data.decode(charset[1] if charset else "utf-8", errors="replace"), final, ctype
+    mime = ctype.partition(";")[0].strip().lower()
+    charset = re.search(r"""charset\s*=\s*["']?([\w.-]+)""", ctype, re.I)
+    encoding = charset[1] if charset else "utf-8"
+    if not charset and data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encoding = "utf-16"
+    try:
+        # Preserve the HTML converter's tolerance for malformed site encodings.
+        text = data.decode(encoding, errors="replace" if "html" in mime else "strict")
+    except (LookupError, UnicodeError) as exc:
+        raise Error(f"GET {final}: cannot decode {mime or 'response'} as {encoding} text") from exc
+    return text.removeprefix("\ufeff"), final, mime
 
 
 def common_dir(urls: list[str]) -> str:
@@ -690,9 +705,191 @@ class HtmlSite:
 
 
 def from_website(url: str, out: Path, max_pages: int) -> dict:
-    html, final, ctype = http_get(url)
-    if "html" not in ctype:  # e.g. a raw .md or .rst file served over HTTP
-        raise Error(f"{final} is {ctype or 'not HTML'}: pass a docs page, a git URL or a local path")
+    if max_pages < 1:
+        raise Error("--max-pages must be at least 1")
+    text, final, ctype = http_get(url)
+    if "html" not in ctype:
+        return from_text_url(text, final, ctype, out, max_pages)
     site = HtmlSite(final, out, max_pages)
-    site.pages[page_key(final)] = html
+    site.pages[page_key(final)] = text
     return {"kind": "website", "source": final} | site.convert()
+
+
+def validate_text(text: str, url: str, ctype: str) -> None:
+    if not text.strip():
+        raise Error(f"{url}: empty document")
+    # Some hosts serve Markdown with a generic or missing Content-Type. Accept
+    # decodable text regardless of filename, but don't turn binary data into docs.
+    if (ctype.startswith(("audio/", "video/", "image/")) or ctype == "application/pdf"
+            or re.search(r"[\x00-\x08\x0e-\x1f]", text)):
+        raise Error(f"{url}: expected a text document, received {ctype or 'binary data'}")
+
+
+def text_name(basename: str) -> str:
+    name = re.sub(r"[^\w.-]+", "-", urllib.parse.unquote(basename)).strip(".") or "index"
+    name = re.sub(r"(?i)\.(?:md|mdx|markdown|txt)$", "", name)[:80] + ".md"
+    if name.lower() == "skill.md":
+        name = "source-skill.md"
+    return name
+
+
+def from_text_url(text: str, url: str, ctype: str, out: Path, max_pages: int = 500) -> dict:
+    validate_text(text, url, ctype)
+    basename = posixpath.basename(urllib.parse.urlsplit(url).path)
+    if (ctype in ("text/markdown", "text/x-markdown")
+            or basename.lower().endswith((".md", ".markdown", ".mdx"))
+            or basename.lower() == "llms.txt"):
+        return MarkdownSite(url, out, max_pages).crawl(text)
+    name = text_name(basename)
+    root = out / "docs" / name
+    root.parent.mkdir(parents=True, exist_ok=True)
+    root.write_text(text, encoding="utf-8")
+    return {"kind": "website", "format": "text",
+            "source": url, "root": str(root), "docs": str(root.parent), "pages": 1,
+            "provenance": {"source": url, "base_url": urllib.parse.urljoin(url, "."),
+                           "pages": {name: url}}}
+
+
+def clean_markdown(text: str) -> str:
+    """Remove Mintlify's generated search instructions and footer, leaving author YAML alone."""
+    text = text.replace("\r\n", "\n")
+    if "> ## Documentation Index" in text or "built and hosted on [Mintlify]" in text:
+        text = re.sub(r"\A---\nagent:\n(?:[ \t].*\n|\n)*---\n+", "", text)
+    text = re.sub(r"\A> ## Documentation Index\n(?:>[^\n]*\n)+\n*", "", text)
+    return re.sub(r"\n+This documentation is built and hosted on \[Mintlify\][^\n]*\s*\Z", "\n", text)
+
+
+class MarkdownSite:
+    """Mirror same-origin Markdown pages, using the final URL of each response as its base."""
+
+    def __init__(self, start: str, out: Path, limit: int):
+        self.start, self.docs, self.limit = start, out / "docs", limit
+        self.base = urllib.parse.urljoin(start, ".")
+        self.scope = self.base
+        self.paths = {}  # canonical URL (including .md aliases) -> relative filename
+        self.pages = {}  # relative filename -> (content, original URL)
+        self.warnings = []
+
+    def key(self, page: str, href: str) -> str | None:
+        """Deduplicate fragments, queries and extensionless aliases before fetching."""
+        if not href or href.startswith(("#", "?")):
+            return None
+        try:
+            target = urllib.parse.urlsplit(urllib.parse.urljoin(page, href))
+        except ValueError:
+            return None
+        path = target.path.rstrip("/")
+        if not path or SKIP_PAGES.search(path):
+            return None
+        suffix = posixpath.splitext(path)[1].lower()
+        if suffix and suffix not in (".md", ".mdx", ".markdown") and not path.endswith("/llms.txt"):
+            return None
+        if not suffix:
+            path += ".md"
+        url = target._replace(path=path, query="", fragment="").geturl()
+        if not url.startswith(self.base):
+            return None
+        # Reject encoded traversal, separators and control characters before
+        # turning any URL component into a local path.
+        for part in url[len(self.base):].split("/"):
+            value = urllib.parse.unquote(part)
+            if value in ("", ".", "..") or re.search(r"[/\\:\x00-\x1f]", value):
+                return None
+        if path.endswith("/llms.txt") and url != self.start.split("?")[0]:
+            return None  # Only crawl a site-wide index when explicitly requested.
+        return url
+
+    def links(self, text: str, page: str):
+        from documents import parse
+
+        for token in parse(text):
+            for child in token.children or []:
+                if child.type == "link_open":
+                    href = child.attrGet("href")
+                    if key := self.key(page, href):
+                        yield key, urllib.parse.urljoin(page, href).split("#")[0]
+
+    def get(self, item):
+        key, original = item
+        # Prefer the published Markdown view. Some extensionless endpoints
+        # return text directly and have no corresponding .md URL.
+        for url in dict.fromkeys((key, original)):
+            try:
+                text, final, mime = http_get(url)
+                if "html" in mime:
+                    raise Error(f"{url}: expected Markdown, received HTML")
+                if not (self.key(final, final) or "").startswith(self.scope):
+                    raise Error(f"{url}: redirect outside the documentation section")
+                text = clean_markdown(text)
+                validate_text(text, final, mime)
+                return text, final
+            except Error as exc:
+                failure = exc
+        return failure
+
+    def relink(self, text: str, page: str, here: str) -> str:
+        from documents import destinations
+
+        edits = []
+        for start, end, href in destinations(text):
+            target = self.paths.get(self.key(page, href))
+            if not target:
+                continue
+            rel = posixpath.relpath(target, posixpath.dirname(here) or ".")
+            suffix = re.search(r"[?#].*$", href)
+            edits.append((start, end, urllib.parse.quote(rel) + (suffix[0] if suffix else "")))
+        for start, end, value in sorted(edits, reverse=True):
+            text = text[:start] + value + text[end:]
+        return text
+
+    def crawl(self, text: str) -> dict:
+        text = clean_markdown(text)
+        validate_text(text, self.start, "text/markdown")
+        root = text_name(posixpath.basename(urllib.parse.urlsplit(self.start).path))
+        self.pages[root] = (text, self.start)
+        if key := self.key(self.start, self.start):
+            self.paths[key] = root
+        pending = dict(self.links(text, self.start)) if self.limit > 1 else {}
+        # A section landing page like guides.md typically also links out to
+        # sibling sections. Prefer its own guides/ subtree when present.
+        section = self.base + posixpath.splitext(root)[0] + "/"
+        if root.lower() not in ("index.md", "readme.md", "llms.md") and any(
+                url.startswith(section) for url in pending):
+            self.scope = section
+        seen = set(self.paths)
+        remaining = self.limit - 1  # the start page always consumes one slot
+        with ThreadPoolExecutor(4) as pool:
+            while pending and remaining:
+                batch = [(k, u) for k, u in pending.items()
+                         if k.startswith(self.scope) and k not in seen and k not in self.paths][:remaining]
+                remaining -= len(batch)
+                seen.update(k for k, _ in batch)
+                pending = {}
+                for (key, _), result in zip(batch, pool.map(self.get, batch)):
+                    if isinstance(result, Error):
+                        self.warnings.append(str(result))
+                        continue
+                    body, final = result
+                    canonical = self.key(final, final)
+                    if canonical in self.paths:
+                        self.paths[key] = self.paths[canonical]
+                        continue
+                    folder, name = posixpath.split(key[len(self.base):])
+                    rel = posixpath.join(urllib.parse.unquote(folder), text_name(name))
+                    if rel in self.pages:
+                        self.warnings.append(f"{key}: duplicate document path {rel}")
+                        continue
+                    self.paths[key] = self.paths[canonical] = rel
+                    self.pages[rel] = (body, final)
+                    if remaining:
+                        pending.update(self.links(body, final))
+
+        for rel, (body, page) in self.pages.items():
+            dest = self.docs / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(self.relink(body, page, rel), encoding="utf-8")
+        return {"kind": "website", "source": self.start, "format": "markdown",
+                "docs": str(self.docs), "root": str(self.docs / root), "pages": len(self.pages),
+                "crawl_limit": self.limit, "warnings": self.warnings,
+                "provenance": {"source": self.start, "base_url": self.base,
+                               "pages": {rel: page for rel, (_, page) in self.pages.items()}}}

@@ -141,6 +141,22 @@ For example, in a robotics project:
 > skill for the MuJoCo API from https://mujoco.readthedocs.io/en/stable/overview.html
 > and install it in this project.
 
+### Use a published Markdown or text document
+
+```bash
+python3 skills/iskillz/scripts/skilltree.py build https://docs.typesafe.ai/cookbooks.md -o work
+```
+
+Markdown URLs and explicit `llms.txt` indexes follow linked Markdown pages
+breadth-first on the same host. A landing page such as `cookbooks.md` that
+links into `cookbooks/` stays within that section. Otherwise the crawl stays
+under the starting page's directory. Extensionless links try the published
+`.md` version first. HTML pages use their own crawler. Other text URLs
+supply one document.
+
+Use `--max-pages 1` for just the starting page, or `--refresh` to update a
+cached mirror. The default limit of 500 includes the starting page.
+
 ### Point to docs in a GitHub repo
 
 It will find the API index and move forward from there:

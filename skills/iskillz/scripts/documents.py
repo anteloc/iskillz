@@ -12,11 +12,16 @@ from docsource import Error
 
 # MkDocs tabs indent text by four spaces, including fenced code.
 TAB = re.compile(r'^===\+?\s+"([^"]+)"\s*$', re.M)
+FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(?=[\w.-]+:).*?^(?:---|\.\.\.)[ \t]*\r?$", re.M | re.S)
 MD = MarkdownIt("commonmark")
 TABBED_MD = MarkdownIt("commonmark").disable("code")
 
 
 def parse(text, env=None):
+    # A YAML header can otherwise become a long Setext heading. Keep line offsets
+    # intact for section extraction and link edits on the original document.
+    if header := FRONTMATTER.match(text):
+        text = "\n" * header[0].count("\n") + text[header.end():]
     parser = TABBED_MD if TAB.search(text) else MD
     return parser.parse(text, env)
 

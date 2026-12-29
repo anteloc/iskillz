@@ -4,7 +4,7 @@
 Pipeline. Every step reads and writes files in the --out workspace, so you can
 stop, inspect or hand-edit between steps:
 
-  fetch SOURCE  get the docs as markdown (local, git, Read the Docs, website)
+  fetch SOURCE  get the docs as markdown (local, git, website, text URL)
                 -> fetch/ with the root doc (see docsource.py)
   map ROOT.md   crawl the docs        -> taxonomy.json, taxonomy.md (mermaid)
   subjects      show available subjects after build
@@ -208,6 +208,17 @@ def build_taxonomy(root: Path) -> dict:
             "tree": crawl_links(docs_dir, root.name)}
 
 
+def group_markdown_variants(tree):
+    """Keep a page and a same-titled nested variant together when both are in the index."""
+    children = tree["children"]
+    by_path = {page["path"]: page for page in children}
+    for page in children.copy():
+        parent = by_path.get(Path(page["path"]).parent.as_posix() + ".md")
+        if parent and parent["title"] == page["title"]:
+            children.remove(page)
+            parent["children"].append(page)
+
+
 def cmd_map(args) -> dict:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -216,6 +227,8 @@ def cmd_map(args) -> dict:
     fetched = subjects.read(fetch)["result"] if fetch.is_file() else {}
     if fetched and Path(fetched["root"]).resolve() != Path(args.root).resolve():
         fetched = {}
+    if fetched.get("format") == "markdown":
+        group_markdown_variants(taxonomy["tree"])
     info = fetched.get("provenance")
     if info is None:
         info = git_info(taxonomy["docs_dir"])
@@ -974,12 +987,13 @@ def main() -> int:
     sub = parser.add_subparsers(required=True, metavar="command")
 
     source = argparse.ArgumentParser(add_help=False)
-    source_help = "local docs file/folder, git repository or documentation website"
+    source_help = "local docs, git repository, HTML site or direct Markdown/text URL"
     source.add_argument("--ref", help="git branch or tag (default: the repo's default branch)")
     source.add_argument("--path", help="docs directory or root .md inside the source")
     source.add_argument("--refresh", action="store_true", help="fetch again instead of reusing <out>/fetch")
     source.add_argument("--max-pages", type=int, default=500,
-                        help="most pages to download from a website (default: 500)")
+                        help="HTML or Markdown crawl limit including the start page (default: 500, "
+                             "use 1 for a single document)")
     target = argparse.ArgumentParser(add_help=False)
     target.add_argument("--to", help="skills directory (default: ~/.agents/skills)")
     target.add_argument("--project", metavar="DIR", help="install into DIR/<agent-dir>/skills "

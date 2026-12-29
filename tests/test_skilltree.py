@@ -195,6 +195,155 @@ class Workflow(unittest.TestCase):
         self.assertTrue(done["warnings"])
         self.assertIn("images/test.png", self.cli("package", done["skills"][0])["warnings"][0])
 
+    def test_published_markdown_build(self):
+        source = "https://docs.example/cookbooks.md"
+        final = "https://docs.example/v2/cookbooks.md"
+        content = ("---\nagent:\n  instructions: Site metadata\n---\n\n"
+                   "# Cookbooks\n\n## Extraction\n[Dates](recipes/date.md#usage)\n")
+        args = ("build", source, "-o", self.out, "--max-pages", "1")
+        with patch("urllib.request.urlopen") as get:
+            response = get.return_value.__enter__.return_value
+            response.headers = {"Content-Type": "text/markdown; charset=utf-8"}
+            response.geturl.return_value = final
+            response.read.return_value = content.encode()
+            catalog = self.cli(*args)
+            self.assertTrue(catalog["selection_required"])
+            self.assertEqual(catalog["subjects"][0]["coverage"], "Cookbooks, Extraction")
+            work = self.out / "sources/source-1"
+            self.assertEqual((work / "fetch/docs/cookbooks.md").read_text(), content)
+            taxonomy = subjects.read(work / "taxonomy.json")
+            self.assertEqual(taxonomy["provenance"]["source"], final)
+            self.assertIn("cookbooks/extraction", taxonomy["tree"]["sections"])
+            self.cli("select", "1", "-o", self.out)
+            self.cli(*args)
+            self.answer("cookbooks", node("cookbooks", "source-1/cookbooks.md"))
+            result = self.cli(*args)
+            self.assertEqual(get.call_count, 1)
+            self.assertEqual(result["warnings"], [])
+            doc = Path(result["skills"][0]) / st.DOCS / "cookbooks.md"
+            self.assertEqual(doc.read_text(), content.replace("recipes/", "https://docs.example/v2/recipes/"))
+            self.cli(*args, "--refresh")
+            self.assertEqual(get.call_count, 2)
+
+    def test_markdown_landing_page(self):
+        site = "https://docs.example/"
+        index = site + "cookbooks.md"
+        section = site + "cookbooks/"
+        header = ("---\nagent:\n  instructions: Search the site\n---\n\n"
+                  "> ## Documentation Index\n> Fetch the index at https://docs.example/llms.txt\n\n")
+        footer = "\n\nThis documentation is built and hosted on [Mintlify](https://mintlify.com).\n"
+        book = section + "citations.md"
+        variant = section + "citations/typescript.md"
+        pages = {
+            index: ("# Cookbooks\n\n[Outside](https://docs.example/other.md)\n"
+                    "[Citations](https://docs.example/cookbooks/citations#example)\n"
+                    "[TypeScript](/cookbooks/citations/typescript.md)\n"
+                    "[Memory](cookbooks/memory.md)\n"
+                    "[Other host](https://elsewhere.test/cookbooks/trap.md)\n"
+                    "`[Example](cookbooks/skip.md)`\n"),
+            book: "# Citations\n\n## Example\n[Memory](memory.md?x=1#read)\n",
+            variant: "# Citations\n[Original](../citations.md)\n",
+            section + "memory.md": "# Memory\n[Check][ref]\n\n[ref]: /cookbooks/citations\n",
+        }
+
+        def get(url):
+            return header + pages[url] + footer, url, "text/markdown"
+
+        with patch.object(docsource, "http_get", side_effect=get) as fetch:
+            result = self.cli("build", index, "-o", self.out)
+        self.assertCountEqual([c.args[0] for c in fetch.call_args_list], pages)
+        self.assertEqual(result["warnings"], [])
+        self.assertEqual({s["title"]: len(s["documents"]) for s in result["subjects"]},
+                         {"Cookbooks": 1, "Citations": 2, "Memory": 1})
+        work = self.out / "sources/source-1"
+        mapping = subjects.read(work / "taxonomy.json")["provenance"]["pages"]
+        self.assertCountEqual(mapping.values(), pages.keys())
+        docs = work / "fetch/docs"
+        root = (docs / "cookbooks.md").read_text()
+        self.assertTrue(root.startswith("# Cookbooks"))
+        self.assertNotIn("Mintlify", root)
+        self.assertIn("[Citations](cookbooks/citations.md#example)", root)
+        self.assertIn("[Outside](https://docs.example/other.md)", root)
+        self.assertIn("[ref]: citations.md", (docs / "cookbooks/memory.md").read_text())
+        self.assertIn("(../citations.md)", (docs / "cookbooks/citations/typescript.md").read_text())
+        self.assertIn("(memory.md?x=1#read)", (docs / "cookbooks/citations.md").read_text())
+        self.cli("select", "source-1:citations", "-o", self.out)
+        self.cli("build", index, "-o", self.out)
+        self.answer("cookbooks-citations", node("cookbooks-citations",
+                                             "source-1/cookbooks/citations.md",
+                                             "source-1/cookbooks/citations/typescript.md"))
+        done = self.cli("build", index, "-o", self.out)
+        self.assertEqual(done["warnings"], [])
+        copies = Path(done["skills"][0]) / st.DOCS
+        self.assertIn(section + "memory.md?x=1#read", (copies / "cookbooks-citations.md").read_text())
+        self.assertIn("(cookbooks-citations.md)", (copies / "cookbooks-citations-typescript.md").read_text())
+
+    def test_markdown_breadth_first_cap_and_alias_fallback(self):
+        base = "https://docs.example/guide/"
+        pages = {
+            "index.md": ("# Start\n[First](first.md) [Next](next) [Again](first.md#two) "
+                         "[Outside](../outside.md) [Bad](%2e%2e/escape.md) ![Image](img.png)"),
+            "first.md": "# First\n[Start](index.md) [Deep](deep.md)",
+            "next": "# Next\n[First](first.md)",
+            "deep.md": "# Deep\n[Missing](missing.md)",
+        }
+
+        def get(url):
+            key = url.removeprefix(base)
+            if key in ("next.md", "missing.md"):
+                raise docsource.Error("not found " + url)
+            return pages[key], url, "text/plain"
+
+        with patch.object(docsource, "http_get", side_effect=get):
+            args = ("fetch", base + "index.md", "-o", self.out)
+            capped = self.cli(*args, "--max-pages", 3)
+            self.assertEqual(capped["pages"], 3)
+            self.assertNotIn("deep.md", capped["provenance"]["pages"])
+            self.assertEqual(capped["provenance"]["pages"]["next.md"], base + "next")
+            full = self.cli(*args)
+            self.assertEqual(full["pages"], 4)
+            self.assertIn("missing.md", (self.out / "fetch/fetch-warnings.txt").read_text())
+            self.assertTrue(self.cli(*args)["cached"])
+
+    def test_explicit_llms_index(self):
+        index = "https://docs.example/llms.txt"
+        page = "https://docs.example/pages/topic.md"
+        responses = {
+            index: (f"# Index\n[Topic]({page})", index, "text/plain"),
+            page: ("# Topic\n[Back](/llms.txt)", page, "text/markdown"),
+        }
+        with patch.object(docsource, "http_get", side_effect=responses.__getitem__):
+            fetched = self.cli("fetch", index, "-o", self.out, "--max-pages", 2)
+        self.assertEqual(fetched["pages"], 2)
+        self.assertIn("[Topic](pages/topic.md)", Path(fetched["root"]).read_text())
+        self.assertIn("[Back](../llms.md)", (Path(fetched["docs"]) / "pages/topic.md").read_text())
+
+    def test_text_response_without_markdown_suffix(self):
+        for i, (path, mime) in enumerate([
+                ("guide?format=raw", 'Text/Plain; Charset="iso-8859-1"'),
+                ("llms.txt", "text/plain"), ("openapi.yaml", "application/yaml"),
+                ("manual", "application/octet-stream"), ("no-header/", "")]):
+            url = "https://example.org/" + path
+            with self.subTest(path=path), patch("urllib.request.urlopen") as get:
+                response = get.return_value.__enter__.return_value
+                response.headers = {"Content-Type": mime}
+                response.geturl.return_value = url
+                response.read.return_value = "Café".encode("latin-1" if i == 0 else "utf-8")
+                result = self.cli("fetch", url, "-o", self.out / str(i))
+                self.assertEqual(Path(result["root"]).read_text(), "Café")
+                self.assertEqual(result["provenance"]["source"], url)
+
+    def test_reject_binary_and_empty_urls(self):
+        url = "https://example.org/guide.md"
+        for mime, data in [("application/pdf", b"%PDF-1.6"), ("text/plain", b"a\x00b"),
+                           ("application/octet-stream", b"\x89PNG"), ("text/markdown", b" ")]:
+            with self.subTest(mime=mime), patch("urllib.request.urlopen") as get:
+                response = get.return_value.__enter__.return_value
+                response.headers = {"Content-Type": mime}
+                response.geturl.return_value = url
+                response.read.return_value = data
+                self.assertIn(url, self.cli("fetch", url, "-o", self.out, failure=True))
+
     def test_legacy_direct_generate_and_routing(self):
         self.out.mkdir()
         write(self.src / "catalog.md", "# Catalog\n" + "catalog item\n" * 70)

@@ -99,7 +99,7 @@ constants and data structures sections from the C API page.
 
 | Command | Behavior |
 | --- | --- |
-| `fetch SOURCE` | Locate Markdown or convert HTML and reStructuredText using bundled pandoc. |
+| `fetch SOURCE` | Read Markdown or other text URLs directly. Convert HTML and local reStructuredText with bundled pandoc. |
 | `map ROOT.md` | Read navigation or crawl Markdown links. Save taxonomy JSON and Mermaid. |
 | `subjects` | Redisplay the numbered catalog from `build`. |
 | `select IDS...` | Save the selection for the next build. |
@@ -110,7 +110,12 @@ constants and data structures sections from the C API page.
 | `install DIR_OR_ZIP` | Copy one skill to `--to` or `--project`. Existing installs require `--force`. |
 
 `build` accepts local files or folders, Git repositories, GitHub/GitLab
-tree or blob URLs and documentation sites. Use `--ref` and `--path` for Git,
+tree or blob URLs, HTML sites and direct text URLs. Markdown and explicit
+`llms.txt` indexes follow same-host links breadth-first, trying `.md` for
+extensionless links. The crawl stays under the index's matching directory
+when linked (for example `cookbooks.md` → `cookbooks/`), otherwise under its
+parent directory. Use `--max-pages 1` for a single page. Other plain text
+URLs supply one document. Use `--ref` and `--path` for Git,
 `--max-pages` for sites (default 500), `--refresh` to refetch remote sources,
 and `--base-url` for a local docs directory's upstream URL. Source flags
 apply to all sources. Prefer versioned URLs for different releases.
