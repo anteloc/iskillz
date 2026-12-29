@@ -15,74 +15,51 @@ This skill will make possible generating new skills for:
 - AGENTS.md and their referenced documents
 - And more... 😉
 
-## From API docs to API skill
+## From documentation to focused skills
 
-An example for a made-up *Acme Weather* API.
+Give your agent one or more documentation sources. It will show the main
+sections and standalone pages. Choose which subjects deserve their own skills
+and describe what to include or exclude in each.
 
-**Prompt** (to your agent)
+For example, after seeing **Using the Library**, **Models** and **API Reference**
+for Moonshine Voice, you might say
 
-> Use **iskillz** to make an API skill for the Acme Weather API from
-> https://docs.example.com/acme-weather/index.md and install it 
-> in this project for you to use.
+> Create a Models skill that includes licensing and benchmarks. Also create
+> an API Reference skill for classes, options, constants and data structures.
+> Exclude C functions and memory ownership.
 
-**Input: API docs**
-
-```mermaid
-graph TD
-  index["index.md"] --> quickstart["quickstart.md"]
-  index --> forecasts["forecasts.md"]
-  index --> reference["reference.md"]
-  reference --> errors["errors.md"]
-```
-
-**Output: API skill**
-
-```mermaid
-graph TD
-  root["acme-weather/SKILL.md<br/><i>agents start here</i>"] --> setup["references/setup.md"]
-  root --> forecasts["references/forecasts.md"]
-  root --> reference["references/reference.md"]
-  root --> errors["references/errors.md"]
-  root --> docs["references/docs/*.md<br/><i>verbatim source docs</i>"]
-```
-
-One `SKILL.md`, with an index of topic guides, each one link away from it, as
-the [Agent Skills specification](https://agentskills.io/specification) asks.
+Each skill gets its own `SKILL.md`, directly linked sources and task guides
+where they add value. You can also split, rename or merge subjects, including
+sections from different sources. The agent can choose heading subtrees or
+language tabs within a mixed page. Retained passages may still mention an
+excluded topic in passing.
 
 ## How it works
 
-In broad terms, the agent given **iskillz** will use its tooling to:
-
-- Get the **root document** for the target API docs.
-- Analyze them and build a **taxonomy** for those.
-- From this one, **derive a new taxonomy** for a new **API skill**.
-- Write the new skill's **SKILL.md** and one **topic guide** per task, all linked from it.
-
-The **creation pipeline** would be as follows:
-
 ```mermaid
 graph TD
-  docs["API docs<br/><i>website, git repo or local folder</i>"]
-  subgraph t1["Tooling (skilltree.py)"]
-    direction LR
-    fetch["fetch<br/>docs → markdown"] --> map["map<br/>crawl the docs → taxonomy"]
-  end
-  subgraph a1["Your agent"]
-    direction LR
-    plan["plan<br/>taxonomy → skill plan"] --> generate["generate<br/>write SKILL.md and one topic guide<br/>per task, from its source docs"]
-  end
-  subgraph t2["Tooling (skilltree.py)"]
-    direction LR
-    check["check<br/>validate the skill"] --> install["install<br/>into your project's skills directory"]
-  end
-  subgraph a2["Your agent"]
-    use["read the new API skill,<br/>use it on your project"]
-  end
-  docs --> t1
-  t1 --> a1
-  a1 --> t2
-  t2 --> a2
+  docs["One or more sources"] --> map["Fetch and map each source"]
+  map --> catalog["Discover subjects"]
+  catalog --> select["User selects and refines coverage"]
+  select --> plan["Plan each selected skill"]
+  plan --> write["Generate roots and optional guides"]
+  write --> check["Repair links and validate"]
+  check --> skills["Independent installable skills"]
 ```
+
+The CLI uses Python 3.11+. For example, with local docs in `docs/`, run
+
+```bash
+python3 skills/iskillz/scripts/skilltree.py build docs/ -o work
+python3 skills/iskillz/scripts/skilltree.py select 1 3 -o work
+python3 skills/iskillz/scripts/skilltree.py build docs/ -o work
+```
+
+Use numbers from your own catalog. For refinements use `select --file choices.json`
+with the [selection format](skills/iskillz/SKILL.md#refine-each-selection).
+Complete the pending prompts and repeat the same build command until each
+skill is ready in `work/skills/`. Source maps are shared. Each subject has
+separate prompts and answers under `work/builds/`.
 
 ## Installation
 
@@ -194,7 +171,9 @@ iskillz/
 ├── skills/iskillz/          # the skill itself: all that gets installed
 │   ├── SKILL.md             # how to run the pipeline
 │   ├── scripts/
-│   │   ├── skilltree.py     # fetch | map | plan | generate | check | package | install | build
+│   │   ├── skilltree.py     # CLI, generation, validation and installation
+│   │   ├── subjects.py      # subject catalog, scope and per-skill workspaces
+│   │   ├── documents.py     # section selection and source link rewriting
 │   │   ├── docsource.py     # fetch: local / git / website docs -> markdown (pandoc)
 │   │   ├── bootstrap.py     # first run: installs requirements.txt into a private virtualenv
 │   │   └── requirements.txt # runtime Python packages
@@ -207,7 +186,7 @@ iskillz/
 ├── install.sh               # one-line installer into a project
 ├── examples/ldraw-nova/     # worked example on the ldraw-nova toolkit docs
 ├── examples/ldraw-xray/     # worked example on the ldraw-xray CLI docs
-├── examples/moonshine/      # worked example on the Moonshine Voice docs
+├── examples/moonshine/      # historical Moonshine Voice baseline before subject selection
 ├── examples/mujoco/         # worked example on the MuJoCo docs
 ├── examples/pyldraw3/       # worked example on the pyldraw3 docs
 ├── examples/typesafe-jev/   # worked example on the TypeSafe Jev API docs
@@ -221,7 +200,12 @@ iskillz/
 
 ## Develop
 
-WIP
+Run the offline regression tests and skill validation from the repository root.
+
+```bash
+uv run python -m unittest discover -s tests -v
+uv run python skills/iskillz/scripts/skilltree.py check skills/iskillz
+```
 
 ## License
 

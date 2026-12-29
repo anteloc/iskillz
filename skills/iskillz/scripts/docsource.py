@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import fnmatch
 import json
-import os
 import posixpath
 import re
 import shutil
@@ -120,13 +119,13 @@ def from_local(base: Path, out: Path, info: dict) -> dict:
     """Find the root doc under base; convert rst/html trees to markdown."""
     root = find_root(base)
     if root.suffix == ".rst":
-        return info | convert_sphinx(root, out)
+        return info | convert_sphinx(root, out) | {"provenance": git_info(root.parent)}
     if root.suffix in (".html", ".htm"):
         pages = {p.resolve().as_uri(): p.read_text(encoding="utf-8", errors="replace")
                  for p in root.parent.rglob("*.htm*")}
         site = HtmlSite(root.resolve().as_uri(), out, max_pages=len(pages) + 1, pages=pages,
                         root=root.parent.resolve().as_uri() + "/")
-        return info | site.convert()
+        return info | site.convert() | {"provenance": git_info(root.parent)}
     return info | {"root": str(root)}
 
 
@@ -169,6 +168,30 @@ def git(*args: str, cwd: Path | None = None) -> str:
         raise Error("git not found on PATH")
     except subprocess.CalledProcessError as exc:
         raise Error(f"git {' '.join(args)} failed: {exc.stderr.strip()}")
+
+
+def git_info(folder: Path) -> dict:
+    """Get immutable source URLs for checked-out documentation, including local clones."""
+    try:
+        commit, date = git("log", "-1", "--format=%H %cs", cwd=folder).split()
+        prefix = git("rev-parse", "--show-prefix", cwd=folder).strip()
+    except (Error, ValueError):
+        return {}
+    info = {"commit": commit, "date": date, "path": prefix}
+    try:
+        remote = git("remote", "get-url", "origin", cwd=folder).strip()
+    except Error:
+        return info
+    remote = re.sub(r"^git@([^:]+):", r"https://\1/", remote).removesuffix(".git")
+    match = GIT_URL_RE.fullmatch(remote)
+    if not match:
+        return info
+    host = match["host"]
+    blob = {"github.com": "blob", "gitlab.com": "-/blob", "bitbucket.org": "src"}[host]
+    raw = {"github.com": "raw", "gitlab.com": "-/raw", "bitbucket.org": "raw"}[host]
+    suffix = commit + "/" + urllib.parse.quote(prefix)
+    return info | {"repository": remote, "base_url": f"{remote}/{blob}/{suffix}",
+                   "asset_url": f"{remote}/{raw}/{suffix}"}
 
 
 def git_checkout(url: str, ref: str | None, path: str | None, dest: Path) -> None:
@@ -368,7 +391,7 @@ class SphinxProject:
 
     def nav(self, d: str, seen: set) -> list:
         seen.add(d)
-        items, section = [], None
+        items = []
         for tree in self.toctrees[d]:
             entries = [nav_item(t, doc + ".md", self.nav(doc, seen))
                        for t, doc in self.entries(d, tree) if doc not in seen and not seen.add(doc)]
@@ -580,15 +603,18 @@ class HtmlSite:
         for a in main.find_all("a", href=True):
             href = urllib.parse.urljoin(key, a["href"])
             target, frag = urllib.parse.urldefrag(href)
-            if page_key(target) == key and frag:
+            query = urllib.parse.urlsplit(target).query
+            suffix = ("?" + query if query else "") + ("#" + frag if frag else "")
+            if page_key(target) == key and frag and not query:
                 a["href"] = "#" + frag
             elif page_key(target) in self.converted:
                 rel = posixpath.relpath(self.md_path(page_key(target)), posixpath.dirname(here) or ".")
-                a["href"] = rel + ("#" + frag if frag else "")
-            else:
+                a["href"] = rel + suffix
+            elif not self.offline:
                 a["href"] = href
-        for img in main.find_all("img", src=True):
-            img["src"] = urllib.parse.urljoin(key, img["src"])
+        if not self.offline:
+            for img in main.find_all("img", src=True):
+                img["src"] = urllib.parse.urljoin(key, img["src"])
         keep = {"href", "src", "alt", "title", "colspan", "rowspan"}
         for el in main.find_all(True):  # attributes markdown can't hold force raw HTML
             el.attrs = {k: v for k, v in el.attrs.items()
@@ -625,10 +651,11 @@ class HtmlSite:
         else:  # no nav: breadth-first over links below the start page's folder
             keys, queue = [self.start], [self.start]
             while queue and len(keys) < self.max_pages:
-                html = self.get(queue.pop(0))
+                key = queue.pop(0)
+                html = self.get(key)
                 if not html:
                     continue
-                found = [page_key(urllib.parse.urljoin(keys[0], a["href"]))
+                found = [page_key(urllib.parse.urljoin(key, a["href"]))
                          for a in BeautifulSoup(html, "html.parser").find_all("a", href=True)]
                 new = [k for k in dict.fromkeys(found)
                        if k not in keys and self.in_site(k, scope=self.base)]
@@ -654,8 +681,12 @@ class HtmlSite:
         if nav and (items := to_nav(nav)):
             write_nav(self.out, items)
         root = self.out / "docs" / self.md_path(self.start)
-        return {"format": "html", "docs": str(self.out / "docs"), "pages": len(keys),
-                "root": str(root), "warnings": self.warnings}
+        result = {"format": "html", "docs": str(self.out / "docs"), "pages": len(keys),
+                  "root": str(root), "warnings": self.warnings}
+        if not self.offline:
+            result["provenance"] = {"base_url": self.site_root, "source": self.start,
+                                    "pages": {self.md_path(k): k for k in keys}}
+        return result
 
 
 def from_website(url: str, out: Path, max_pages: int) -> dict:

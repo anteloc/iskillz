@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a tree of API docs into an agent skill.
+"""Turn documentation into independent skills for user-selected subjects.
 
 Pipeline. Every step reads and writes files in the --out workspace, so you can
 stop, inspect or hand-edit between steps:
@@ -7,13 +7,15 @@ stop, inspect or hand-edit between steps:
   fetch SOURCE  get the docs as markdown (local, git, Read the Docs, website)
                 -> fetch/ with the root doc (see docsource.py)
   map ROOT.md   crawl the docs        -> taxonomy.json, taxonomy.md (mermaid)
+  subjects      show available subjects after build
+  select IDS    choose subjects or load --file with refined scopes
   plan          agent groups docs     -> plan.json, plan.md (mermaid)
   generate      agent writes topics   -> <skill-name>/SKILL.md + references/
   check DIR     validate a skill (skills-ref, one SKILL.md, paths one hop away)
   package DIR   zip a skill into an installer (DIR.zip)
   install SRC   install a skill (directory or .zip) into a skills directory
                 or into a project's agent skill directories (--project)
-  build SOURCE  fetch + map + plan + generate + check (+ install)
+  build SOURCE...  fetch, map, select, build and check each skill (+ install)
 
 The judgment steps (plan, generate) need an agent. By default that is the
 agent running this script: the step writes each task as a prompt file under
@@ -26,6 +28,7 @@ are references/planning.md and references/writing.md either way.
 """
 
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -35,8 +38,10 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit
 
 sys.dont_write_bytecode = True  # no __pycache__ inside installed skills (often committed)
 
@@ -45,10 +50,12 @@ import bootstrap  # noqa: E402
 bootstrap.ensure()  # plain Python: installs the dependencies below on first run
 
 import yaml  # noqa: E402
-from markdown_it import MarkdownIt  # noqa: E402
+import subjects  # noqa: E402
+from documents import (anchors, parse, local, relative_target, rewrite, sections,  # noqa: E402
+                       source_path, source_text)  # noqa: E402
 from skills_ref import validate  # noqa: E402
 
-from docsource import Error, MkdocsLoader, fetch as fetch_docs  # noqa: E402
+from docsource import Error, MkdocsLoader, fetch as fetch_docs, git_info  # noqa: E402
 
 REFS = Path(__file__).resolve().parent.parent / "references"
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -56,16 +63,12 @@ MAX_LINES = 500  # Agent Skills guidance for a SKILL.md body
 MAX_TOKENS = 5000  # same, estimated at 4 characters a token
 TOPIC_DESC_MAX = 200  # a topic description is one line of SKILL.md's topic index
 TOC_MIN_LINES = 300  # verbatim docs longer than this get a contents list on top
-TOC_MAX_ENTRIES = 60  # past this, the contents list keeps only h2 headings
+ROOT_TARGET = 2000
+GUIDE_TARGET = 1200
 DOCS = "references/docs"  # verbatim copies of the source docs
 # A references/ file named from the skill root, in backticks: how topic guides name
 # other files. (scripts/ and assets/ are left out: docs often name their own repo's.)
 PATH_RE = re.compile(r"`(references/[\w./-]+\.\w+)`")
-
-# Indented code blocks are off so content nested in mkdocs tabs
-# (`=== "Python"` + 4-space indent) is still parsed as markdown.
-MD = MarkdownIt("commonmark").disable("code")
-
 
 # --------------------------------------------------------------------------
 # Markdown helpers
@@ -73,7 +76,10 @@ MD = MarkdownIt("commonmark").disable("code")
 
 def parse_md(text: str) -> tuple[list[str], list[str]]:
     """Return the h1-h3 headings and the link targets of a markdown text."""
-    tokens = MD.parse(text)
+    return headings_and_links(parse(text))
+
+
+def headings_and_links(tokens):
     headings, links = [], []
     for i, tok in enumerate(tokens):
         if tok.type == "heading_open" and tok.tag in ("h1", "h2", "h3"):
@@ -84,14 +90,14 @@ def parse_md(text: str) -> tuple[list[str], list[str]]:
 
 def heading_lines(text: str) -> list[tuple[int, str, int]]:
     """Return (level, title, line number) for the h2 and h3 headings of a markdown text."""
-    tokens = MD.parse(text)
+    tokens = parse(text)
     return [(int(tok.tag[1]), tokens[i + 1].content, tok.map[0] + 1)
             for i, tok in enumerate(tokens)
             if tok.type == "heading_open" and tok.tag in ("h2", "h3")]
 
 
 def is_local(href: str) -> bool:
-    return "://" not in href and not href.startswith(("mailto:", "#"))
+    return local(href) and not href.startswith("#")
 
 
 def mermaid(tree: dict, label) -> str:
@@ -126,11 +132,16 @@ def cmd_fetch(args) -> dict:
 # --------------------------------------------------------------------------
 
 def doc_node(docs_dir: Path, rel: str, title: str | None = None) -> dict:
-    text = (docs_dir / rel).read_text(encoding="utf-8")
-    headings, links = parse_md(text)
+    path = (docs_dir / rel).resolve()
+    if not path.is_relative_to(docs_dir) or not path.is_file():
+        raise Error(f"missing or invalid document: {rel}")
+    text = path.read_text(encoding="utf-8")
+    tokens = parse(text)
+    headings, links = headings_and_links(tokens)
+    keys = [h[0] for h in sections(tokens)]
     h1 = next((h[2:] for h in headings if h.startswith("# ")), Path(rel).stem)
     return {"title": title or h1, "path": rel, "lines": len(text.splitlines()),
-            "headings": headings, "links": links, "children": []}
+            "headings": headings, "sections": keys, "links": links, "children": []}
 
 
 def nav_nodes(items: list, docs_dir: Path, skip: str) -> list[dict]:
@@ -155,10 +166,12 @@ def crawl_links(docs_dir: Path, root_rel: str) -> dict:
     while queue:
         node = queue.pop(0)
         for href in node.pop("links"):
-            target = (docs_dir / node["path"]).parent / href.split("#")[0]
-            if not is_local(href) or target.suffix != ".md" or not target.is_file():
+            if not is_local(href):
                 continue
-            rel = os.path.relpath(target, docs_dir)
+            target = (docs_dir / relative_target(node["path"], href)).resolve()
+            if not target.is_relative_to(docs_dir) or target.suffix != ".md" or not target.is_file():
+                continue
+            rel = target.relative_to(docs_dir).as_posix()
             if rel.startswith("..") or rel in seen:
                 continue
             seen.add(rel)
@@ -199,6 +212,22 @@ def cmd_map(args) -> dict:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     taxonomy = build_taxonomy(Path(args.root).resolve())
+    fetch = out / "fetch" / "fetch.json"
+    fetched = subjects.read(fetch)["result"] if fetch.is_file() else {}
+    if fetched and Path(fetched["root"]).resolve() != Path(args.root).resolve():
+        fetched = {}
+    info = fetched.get("provenance")
+    if info is None:
+        info = git_info(taxonomy["docs_dir"])
+    if fetched.get("format"):
+        info["format"] = fetched["format"]
+    if base := getattr(args, "base_url", None):
+        if not re.match(r"^https?://[^/]+", base):
+            raise Error("--base-url must be an HTTP(S) documentation directory")
+        info["base_url"] = base.rstrip("/") + "/"
+        info.pop("asset_url", None)
+    if info:
+        taxonomy["provenance"] = info
     # Stored relative to the workspace so it can be moved or committed.
     taxonomy["docs_dir"] = os.path.relpath(taxonomy["docs_dir"], out.resolve())
     (out / "taxonomy.json").write_text(json.dumps(taxonomy, indent=2) + "\n")
@@ -225,16 +254,18 @@ def ask(agent: str, prompt: str) -> str:
     return result.stdout.strip()
 
 
-def answer(out: Path, rel: str, prompt: str, what: str, agent: str | None,
+def answer(out: Path, rel: str, prompt, what: str, agent: str | None,
            redo: bool) -> str | None:
     """The answer to a prompt: saved, from --agent, or None after writing the prompt.
 
-    rel names the task (e.g. "plan.json", "<skill>/<sub>.md"): its answer lives
+    A callable prompt is evaluated only on a cache miss.\n    rel names the task (e.g. "plan.json", "<skill>/<sub>.md"): its answer lives
     in <out>/answers/<rel>, its prompt in <out>/prompts/<rel without suffix>.md.
     """
     ans = out / "answers" / rel
     if ans.is_file() and not redo:
         return ans.read_text(encoding="utf-8")
+    if callable(prompt):
+        prompt = prompt()
     ans.parent.mkdir(parents=True, exist_ok=True)
     if agent:
         text = ask(agent, prompt)
@@ -271,6 +302,11 @@ def walk(node: dict, parent: Path = Path(), ancestors: tuple = ()):
     The plan path (e.g. moonshine-voice/reference/classes) names the node's
     prompt and answer files.
     """
+    if (not isinstance(node, dict) or not isinstance(node.get("name"), str)
+            or not isinstance(node.get("description"), str)
+            or not subjects.strings(node.get("sources", []))
+            or not isinstance(node.get("children", []), list)):
+        raise Error(f"invalid node under {parent}: expected name, description, sources and optional children")
     here = parent / node["name"]
     yield node, here, ancestors
     for child in node.get("children", []):
@@ -282,8 +318,10 @@ def topic_file(name: str) -> str:
     return f"references/{name}.md"
 
 
-def doc_file(src: str) -> str:
-    """Where the verbatim copy of a source doc lives, from the skill root."""
+def doc_file(src: str, plan=None) -> str:
+    """Keep the source prefix only when combining multiple docsets."""
+    if plan and len(plan.get("source_roots", {})) == 1:
+        src = src.partition("/")[2]
     return f"{DOCS}/{src.replace('/', '-')}"
 
 
@@ -296,17 +334,27 @@ def load_plan(out: Path) -> dict:
     plan_file = out / "plan.json"
     if not plan_file.is_file():
         raise Error(f"{plan_file} not found: run `plan` first")
-    plan = json.loads(plan_file.read_text())
+    plan = subjects.read(plan_file)
     plan["docs_dir"] = str((out / plan["docs_dir"]).resolve())
+    for key, path in plan.get("source_roots", {}).items():
+        plan["source_roots"][key] = str((out / path).resolve())
+    if not plan.get("provenance") and not plan.get("source_roots"):
+        plan["provenance"] = {"": git_info(Path(plan["docs_dir"]))}
     return plan
 
 
 def plan_problems(plan: dict) -> list[str]:
-    docs_dir = Path(plan["docs_dir"])
     problems, topics, copies = [], set(), {}
+    scope = plan.get("scope")
+    if scope and plan["skill"].get("name") != scope["name"]:
+        problems.append(f"expected selected skill name {scope['name']}")
+    if scope and plan.get("sections", {}) != {
+        k: v for k, v in (scope["documents"] | scope.get("support", {})).items() if v
+    }:
+        problems.append("section selection differs from the saved scope")
     for node, here, ancestors in walk(plan["skill"]):
         name = node.get("name", "")
-        if not NAME_RE.match(name) or len(name) > 64:
+        if not NAME_RE.fullmatch(name) or len(name) > 64:
             problems.append(f"{here}: bad name {name!r} (lowercase-hyphen, max 64)")
         limit = TOPIC_DESC_MAX if ancestors else 1024
         if not 0 < len(node.get("description", "")) <= limit:
@@ -314,7 +362,16 @@ def plan_problems(plan: dict) -> list[str]:
         if len(ancestors) > 2:
             problems.append(f"{here}: too deep (topics and one level of sub-topics only): "
                             "merge it into its parent or make it a topic")
-        if ancestors:  # every topic is a file in references/, whatever its level
+        if ancestors:
+            sources = node.get("sources", [])
+            if not sources and not node.get("children"):
+                problems.append(f"{here}: a topic needs sources or children")
+            if node.get("kind", "task") not in ("task", "reference"):
+                problems.append(f"{here}: kind must be task or reference")
+            if "guide" in node and (type(node["guide"]) is not bool or not sources):
+                problems.append(f"{here}: guide must be a Boolean on a sourced topic")
+            if name == plan["skill"]["name"]:
+                problems.append(f"{here}: topic name matches skill name")
             if name == "docs":
                 problems.append(f"{here}: the name 'docs' is reserved for {DOCS}/")
             elif name in topics:
@@ -322,11 +379,17 @@ def plan_problems(plan: dict) -> list[str]:
                                 "across the whole tree: each one is a file in references/)")
             topics.add(name)
         for src in node.get("sources", []):
-            if not (docs_dir / src).is_file():
+            if scope and src not in scope["documents"] and src not in scope.get("support", {}):
+                problems.append(f"{here}: source outside selected scope: {src}")
+                continue
+            if not source_path(plan, src).is_file():
                 problems.append(f"{here}: source not found: {src}")
-            if copies.setdefault(doc_file(src), src) != src:
-                problems.append(f"{here}: sources {copies[doc_file(src)]} and {src} would both "
-                                f"be copied to {doc_file(src)}")
+            dest = doc_file(src, plan)
+            if copies.setdefault(dest, src) != src:
+                problems.append(f"{here}: sources {copies[dest]} and {src} would both "
+                                f"be copied to {dest}")
+    if scope and not set(copies.values()).intersection(scope["documents"]):
+        problems.append("plan must use at least one primary document")
     return problems
 
 
@@ -335,12 +398,21 @@ def cmd_plan(args) -> dict:
     taxonomy_file = out / "taxonomy.json"
     if not taxonomy_file.is_file():
         raise Error(f"{taxonomy_file} not found: run `map` first")
-    taxonomy = json.loads(taxonomy_file.read_text())
-    prompt = "\n\n".join([
-        (REFS / "planning.md").read_text(),
-        "# Taxonomy to plan from",
-        "```json\n" + json.dumps(taxonomy["tree"], indent=1) + "\n```",
-    ])
+    taxonomy = subjects.read(taxonomy_file)
+    scope = taxonomy.get("scope")
+
+    def prompt():
+        tree = taxonomy["tree"]
+        if scope:
+            tree = [{k: v for k, v in doc.items() if k != "sha256"}
+                    for doc in tree["children"]]
+        return "\n\n".join([
+            (REFS / "planning.md").read_text(),
+            scope_instructions(scope),
+            "# Taxonomy to plan from",
+            json.dumps(tree, ensure_ascii=False),
+        ])
+
     text = answer(out, "plan.json", prompt, "the JSON object of the skill plan",
                   args.agent, args.redo)
     if text is None:
@@ -350,144 +422,204 @@ def cmd_plan(args) -> dict:
     except json.JSONDecodeError as exc:
         raise Error(f"the plan answer ({out / 'answers' / 'plan.json'}) is not a JSON "
                     f"object ({exc}); fix or delete it:\n{text[:800]}")
-    plan = {"docs_dir": taxonomy["docs_dir"], "skill": skill}
+    plan = {k: taxonomy[k] for k in ("docs_dir", "source_roots", "scope", "sections")
+            if k in taxonomy}
+    plan["skill"] = skill
+    if metadata := taxonomy.get("provenance"):
+        plan["provenance"] = metadata if scope else {"": metadata}
+    if not isinstance(skill, dict):
+        raise Error("plan answer must be a skill object")
+    if version := (scope or {}).get("package_version") or skill.get("package_version"):
+        plan["package_version"] = version
     (out / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
-    diagram = mermaid(skill, lambda n: f"<b>{n['name']}</b>" + (
-        "<br/><small>" + "<br/>".join(n["sources"]) + "</small>" if n.get("sources") else ""))
+    problems = plan_problems(load_plan(out))
+    if problems:
+        return {"problems": problems}
+    sizes = {page["path"]: page["lines"] for page in subjects.pages(taxonomy["tree"])}
+    labels = {}
+    for node, _, ancestors in walk(skill):
+        _, target = route(node, ancestors, plan, sizes)
+        name = node["name"]
+        labels[name] = f"<b>{name}</b><br/><small>{target or 'Index heading'}</small>"
+    diagram = mermaid(skill, lambda n: labels[n["name"]])
     (out / "plan.md").write_text(f"# Skill plan\n\n{diagram}\n")
     return {"plan": str(out / "plan.json"), "diagram": str(out / "plan.md"),
-            "problems": plan_problems(load_plan(out))}
+            "problems": problems}
 
 
 # --------------------------------------------------------------------------
 # generate: agent writes SKILL.md and one guide per topic
 # --------------------------------------------------------------------------
 
-def indented_topics(root: dict) -> list[str]:
-    """One line per topic, sub-topics indented under their parent."""
-    return [f"{'  ' * (len(ancestors) - 1)}- `{topic_file(node['name'])}`: {node['description']}"
-            for node, _, ancestors in walk(root) if ancestors]
+
+def scope_instructions(scope):
+    if not scope:
+        return ""
+    return ("Respect this user's scope throughout, including triggers, examples and navigation. "
+            "Use the exact skill name. Exclude dedicated coverage of excluded material even "
+            "if relevant source passages mention it. Supporting pages do not expand scope.\n"
+            + json.dumps({k: scope[k] for k in ("name", "instructions", "include", "exclude")
+                          if k in scope}, ensure_ascii=False))
 
 
-def node_prompt(node: dict, here: Path, ancestors: tuple, plan: dict) -> str:
-    docs_dir = Path(plan["docs_dir"])
-    root = plan["skill"]
-    if ancestors:
-        lines = [(REFS / "writing.md").read_text(), "# Your assignment", "",
-                 f"Write the body of `{topic_file(node['name'])}`, the guide for the "
-                 f"`{node['name']}` topic. In it, name other files by their path from the skill "
-                 "root, in backticks (e.g. `references/other-topic.md`); no markdown links "
-                 "to local files.", "",
-                 f"Description: {node['description']}", "",
-                 "Already read by the agent before this file (do not repeat it):",
-                 f"- SKILL.md: {root['description']}"]
-        lines += [f"- `{topic_file(a['name'])}`: {a['description']}" for a in ancestors[1:]]
-        lines.append("")
-        if node.get("children"):
-            lines += ["Sub-topics (listed automatically after your text, as Related topics):"]
-            lines += [f"- `{topic_file(c['name'])}`: {c['description']}" for c in node["children"]]
-            lines.append("")
-        lines += ["All topics of the skill:"]
-    else:
-        lines = [(REFS / "writing.md").read_text(), "# Your assignment", "",
-                 f"Write the body of `SKILL.md`, the root of the `{node['name']}` skill. Link "
-                 "files by their path from the skill root, e.g. "
-                 "[topic](references/topic.md).", "",
-                 f"Description: {node['description']}", "",
-                 "Topics (indexed automatically after your text):"]
-    lines += indented_topics(root)
-    lines += ["", "Where each source doc is covered (rewrite links between docs to these "
-              "paths, without #anchors):"]
-    for other, _, other_ancestors in walk(root):
-        target = topic_file(other["name"]) if other_ancestors else "SKILL.md"
-        lines += [f"- {src} -> {target} (verbatim copy: {doc_file(src)})"
-                  for src in other.get("sources", [])]
-    lines += ["", "# Source docs", ""]
-    for src in node.get("sources", []):
-        text = (docs_dir / src).read_text(encoding="utf-8")
-        lines += [f'<doc path="{src}">', text, "</doc>", ""]
-    return "\n".join(lines)
-
-
-def index_entry(node: dict) -> str:
-    """A topic's entry in SKILL.md's index: its guide, then the verbatim docs it draws on."""
-    entry = f"- [{node['name']}]({topic_file(node['name'])}): {node['description']}"
-    if node.get("sources"):
-        entry += "\n  Docs: " + ", ".join(f"[{s}]({doc_file(s)})" for s in node["sources"])
-    return entry
-
-
-def render_skill(root: dict, body: str, has_contents: bool) -> str:
-    front = yaml.safe_dump({"name": root["name"], "description": root["description"]},
-                           sort_keys=False, allow_unicode=True, width=10**6)
-    parts = [f"---\n{front}---", body.strip()]
-    if topics := root.get("children", []):
-        parts += ["## Topics", "Each topic is a guide in `references/`. Open the one that "
-                  "matches the task; the verbatim docs it draws on are listed under it.",
-                  "\n".join(index_entry(t) for t in topics)]
-        for topic in topics:
-            if topic.get("children"):
-                parts += [f"Topics under {topic['name']} (read {topic['name']} first):",
-                          "\n".join(index_entry(c) for c in topic["children"])]
-    if root.get("sources"):
-        parts += ["## Source docs", "Verbatim copies that apply across topics:",
-                  "\n".join(f"- [{s}]({doc_file(s)})" for s in root["sources"])]
-    if has_contents:
-        parts.append(f"Docs over {TOC_MIN_LINES} lines start with a generated contents list "
-                     "giving line numbers, so a section can be read on its own instead of the "
-                     "whole file.")
-    return "\n\n".join(parts) + "\n"
-
-
-def render_topic(node: dict, body: str) -> str:
-    parts = [body.strip()]
-    if node.get("children"):
-        parts.append("## Related topics\n\n" + "\n".join(
-            f"- `{topic_file(c['name'])}`: {c['description']}" for c in node["children"]))
-    if node.get("sources"):
-        parts.append("## Source docs\n\nVerbatim copies, for details not covered above:\n\n"
-                     + "\n".join(f"- `{doc_file(s)}`" for s in node["sources"]))
-    return "\n\n".join(parts) + "\n"
+def version_note(plan):
+    notes = []
+    if version := plan.get("package_version"):
+        notes.append(f"Package `{version}`")
+    for sid, info in plan.get("provenance", {}).items():
+        if commit := info.get("commit"):
+            label = info.get("repository", "").split("/")[-1] or sid or "Docs"
+            notes.append(f"{label} `{commit[:12]}` ({info['date']})")
+        elif url := info.get("source"):
+            notes.append(f"[Documentation]({url})")
+    return " · ".join(notes)
 
 
 def verbatim(text: str) -> str:
-    """A source doc as copied into the skill: unchanged, with a contents list on top if long."""
-    if len(text.splitlines()) <= TOC_MIN_LINES:
+    """Prepend a complete contents list to long documents and excerpts."""
+    if len(text.splitlines()) <= TOC_MIN_LINES or not (heads := heading_lines(text)):
         return text
-    heads = heading_lines(text)
-    if len(heads) > TOC_MAX_ENTRIES:
-        heads = [h for h in heads if h[0] == 2] or heads
-    if not heads:
-        return text
-    offset = len(heads) + 3  # this block: two comment lines, the entries, a blank line
-    lines = ["<!-- Contents: generated by the skill build, not part of the source. "
-             "Numbers are lines in this file. -->"]
+    offset = len(heads) + 3
+    lines = ["<!-- Generated contents. Numbers are lines in this file. -->"]
     lines += [f"{'  ' * (level - 2)}- {line + offset}: {title}" for level, title, line in heads]
-    lines += ["<!-- Verbatim copy starts below. -->", ""]
+    lines += ["<!-- Source starts below. -->", ""]
     return "\n".join(lines) + "\n" + text
 
 
-def write_skill(plan: dict, bodies: dict[Path, str], out: Path) -> Path:
-    """Rebuild <out>/<skill-name> from scratch: SKILL.md, topic guides, verbatim docs."""
-    root = plan["skill"]
-    dest = out / root["name"]
-    if dest.exists():
-        shutil.rmtree(dest)  # also drops files of an earlier plan or layout
-    (dest / DOCS).mkdir(parents=True)
-    has_contents = False
-    for node, here, ancestors in walk(root):
+def md_link(label, path):
+    return f"[{label}]({quote(path)})"
+
+
+def route(node, ancestors, plan, sizes):
+    """Choose one destination for prompts, plan diagrams, navigation and generation."""
+    if not ancestors:
+        return "root", "SKILL.md"
+    sources = node.get("sources", [])
+    if not sources:
+        return "groups", None
+    catalog = node.get("kind") == "reference" or (
+        "kind" not in node and ancestors[-1]["name"] in ("reference", "api-reference"))
+    direct = len(sources) == 1 and (catalog or sizes.get(sources[0], 51) <= 50)
+    if node.get("guide", not direct):
+        return "guides", topic_file(node["name"])
+    return "direct", doc_file(sources[0], plan)
+
+
+class Layout:
+    """Resolve all destinations before creating any prompts or rendering any files."""
+
+    def __init__(self, plan):
+        self.plan = plan
+        self.root = plan["skill"]
+        self.nodes = list(walk(self.root))
+        self.files = {src: doc_file(src, plan) for n, _, _ in self.nodes for src in n.get("sources", [])}
+        self.docs = {src: source_text(plan, src) for src in self.files}
+        sizes = {src: len(text.splitlines()) for src, text in self.docs.items()}
+        self.routes = {}
+        self.writers = []
+        self.counts = {"guides": 0, "direct": 0, "groups": 0}
+        self.budgets = {}
+        for node, here, ancestors in self.nodes:
+            name, sources = node["name"], node.get("sources", [])
+            kind, self.routes[name] = route(node, ancestors, plan, sizes)
+            if kind != "root":
+                self.counts[kind] += 1
+                if kind != "guides":
+                    continue
+                size = sum(len(self.docs[src]) for src in sources)
+                self.budgets[name] = min(GUIDE_TARGET * 4, int(0.4 * size))
+            self.writers.append((node, here, ancestors))
+        self.index = self.render_index()
+        self.note = version_note(plan)
+        self.budgets[self.root["name"]] = max(
+            0, ROOT_TARGET * 4 - len(self.root_body("")) - 2)
+
+    def entry(self, node):
+        dest = self.routes[node["name"]]
+        label = md_link(node["name"], dest) if dest else node["name"]
+        docs = [md_link(Path(src).stem, self.files[src]) for src in node.get("sources", [])
+                if self.files[src] != dest]
+        return f"- {label} — {node['description']}" + (" · " + ", ".join(docs) if docs else "")
+
+    def render_index(self):
+        parts = []
+        topics = self.root.get("children", [])
+        if topics:
+            parts += ["## Topics", ""]
+            parts.extend(self.entry(t) for t in topics if self.routes[t["name"]])
+            for t in topics:
+                if children := t.get("children"):
+                    parts += ["", f"### {t['name']}", ""]
+                    parts.extend(self.entry(child) for child in children)
+        if sources := self.root.get("sources"):
+            parts += ["", "## Source docs", ""]
+            parts.extend("- " + md_link(Path(s).stem, self.files[s]) for s in sources)
+        if any(len(t.splitlines()) > TOC_MIN_LINES for t in self.docs.values()):
+            parts += ["", "Use the numbered contents in long documents to read one section."]
+        return "\n".join(parts).strip()
+
+    def root_body(self, body):
+        return "\n\n".join(filter(None, (body.strip(), self.note, self.index))) + "\n"
+
+    def prompt(self, node, ancestors):
+        name = node["name"]
+        target = self.routes[name]
+        lines = [(REFS / "writing.md").read_text(), scope_instructions(self.plan.get("scope")),
+                 f"Write `{target}` for {self.root['name']}. {node['description']}",
+                 f"Body budget: {self.budgets[name]} characters. Index and source links are automatic.",
+                 "Available destinations (only these files exist):"]
+        for other, _, parents in self.nodes:
+            if parents and (file := self.routes[other["name"]]):
+                lines.append(f"- {other['name']} → {file}")
+        lines.extend(f"- {key} → {path}" for key, path in self.files.items())
         for src in node.get("sources", []):
-            copy = dest / doc_file(src)
-            if not copy.exists():  # a doc shared by several topics is copied once
-                text = (Path(plan["docs_dir"]) / src).read_text(encoding="utf-8")
-                copy.write_text(verbatim(text), encoding="utf-8")
-                has_contents |= len(text.splitlines()) > TOC_MIN_LINES
-        if ancestors:
-            (dest / topic_file(node["name"])).write_text(
-                render_topic(node, unfence(bodies[here])), encoding="utf-8")
-    (dest / "SKILL.md").write_text(
-        render_skill(root, unfence(bodies[Path(root["name"])]), has_contents), encoding="utf-8")
-    return dest
+            lines.extend([f'<doc path="{src}">', self.docs[src], "</doc>"])
+        if not node.get("sources"):
+            lines.append("Use only the scope and topic descriptions below. Keep this root brief.")
+            lines.append(self.index)
+        return "\n".join(lines)
+
+    def topic(self, node, body):
+        parts = [body.strip()]
+        if children := node.get("children"):
+            parts.append("## Related topics\n\n" + "\n".join(
+                f"- `{self.routes[c['name']]}` — {c['description']}" for c in children))
+        parts.append("## Source docs\n\n" + "\n".join(
+            f"- `{self.files[s]}`" for s in node["sources"]))
+        return "\n\n".join(parts) + "\n"
+
+    def write(self, bodies, out, warnings):
+        dest = out / self.root["name"]
+        retained = {src: anchors(self.docs[src]) for src in self.plan.get("sections", {})
+                    if src in self.docs}
+        output = {self.files[src]: verbatim(rewrite(text, src, self.files, self.plan,
+                                                   retained, warnings))
+                  for src, text in self.docs.items()}
+        for node, here, ancestors in self.writers:
+            name = node["name"]
+            body = unfence(bodies[here]).strip()
+            if ancestors:
+                output[self.routes[name]] = self.topic(node, body)
+                if len(body) > self.budgets[name]:
+                    warnings.append(f"{name}: {len(body)} characters, target {self.budgets[name]}. "
+                                    "Keep only decisions, pitfalls and differences.")
+            else:
+                front = yaml.safe_dump({k: node[k] for k in ("name", "description")},
+                                       sort_keys=False, allow_unicode=True, width=10**6)
+                root_body = self.root_body(body)
+                output["SKILL.md"] = f"---\n{front}---\n\n{root_body}"
+                if len(root_body) > ROOT_TARGET * 4:
+                    warnings.append(f"SKILL.md: about {len(root_body)//4} tokens, "
+                                    f"target {ROOT_TARGET}. Shorten examples or descriptions.")
+        if dest.exists():
+            shutil.rmtree(dest)
+        (dest / DOCS).mkdir(parents=True)
+        for path, content in output.items():
+            (dest / path).write_text(content, encoding="utf-8")
+        return {"root_tokens": len(root_body) // 4,
+                "guide_tokens": sum(len(output[self.routes[n["name"]]]) for n, _, a
+                                    in self.writers if a) // 4,
+                "documents": len(self.docs)}
 
 
 def cmd_generate(args) -> dict:
@@ -495,31 +627,44 @@ def cmd_generate(args) -> dict:
     plan = load_plan(out)
     if problems := plan_problems(plan):
         return {"problems": problems}
-    nodes = list(walk(plan["skill"]))
-    if unknown := set(args.only or ()) - {node["name"] for node, _, _ in nodes}:
-        raise Error(f"not in the plan: {', '.join(sorted(unknown))}")
+    layout = Layout(plan)
+    if unknown := set(args.only or ()) - {n["name"] for n, _, _ in layout.writers}:
+        raise Error(f"no writable body for {', '.join(sorted(unknown))}: "
+                    "choose the root or a generated guide")
+    lengths = {}
 
     def job(item):
         node, here, ancestors = item
         redo = node["name"] in args.only if args.only else args.redo
+
+        def prompt():
+            value = layout.prompt(node, ancestors)
+            lengths[here] = len(value)
+            return value
+
         try:
-            body = answer(out, f"{here}.md", node_prompt(node, here, ancestors, plan),
-                          "the markdown body of this file", args.agent, redo)
+            body = answer(out, f"{here}.md", prompt, "the markdown body of this file",
+                          args.agent, redo)
         except Error as exc:
             return "problem", here, f"{here}: {exc}"
         if body is None:
             return "pending", here, str(out / "prompts" / f"{here}.md")
+        if not body.strip():
+            return "problem", here, f"{here}: empty answer"
         return "answered", here, body
 
     with ThreadPoolExecutor(args.jobs if args.agent else 1) as pool:
-        results = list(pool.map(job, nodes))
-    result = {"skill": str(out / plan["skill"]["name"]),
-              "problems": [v for kind, _, v in results if kind == "problem"]}
+        results = list(pool.map(job, layout.writers))
+    destination = out.parent.parent / "skills" if plan.get("scope") and out.parent.name == "builds" else out
+    stats = layout.counts | {"prompt_chars": sum(lengths.values())}
+    result = {"skill": str(destination / plan["skill"]["name"]), "stats": stats,
+              "warnings": [], "problems": [v for kind, _, v in results if kind == "problem"]}
     if pending := [v for kind, _, v in results if kind == "pending"]:
         return result | {"pending": pending, "next": pending_note("generate")}
-    if not result["problems"]:  # the skill is written whole, or not at all
-        write_skill(plan, {here: body for _, here, body in results}, out)
-        result["topics"] = len(nodes) - 1
+    if not result["problems"]:
+        stats.update(layout.write({here: body for _, here, body in results}, destination,
+                                  result["warnings"]))
+        result["topics"] = len(layout.nodes) - 1
     return result
 
 
@@ -527,21 +672,24 @@ def cmd_generate(args) -> dict:
 # check / install
 # --------------------------------------------------------------------------
 
+
 def skill_files(root: Path, folder: str) -> list[Path]:
     """The files under <root>/<folder>, hidden ones (.DS_Store, ...) left out."""
     return sorted(p for p in (root / folder).rglob("*") if p.is_file() and not any(
         part.startswith(".") for part in p.relative_to(root).parts))
 
 
-def check_tree(root: Path) -> list[str]:
+def check_tree(root: Path, warnings=None) -> list[str]:
     """Problems that keep a directory from being one spec-compliant skill.
 
     One SKILL.md, within the size limits, from which every file in references/
     is one hop away. Links in SKILL.md and `references/...` paths in it and in
     the topic guides (references/*.md) must exist; topic guides name files from
     the skill root, in backticks, not with links.
-    Verbatim copies (references/docs/) keep their source's own links.
+    Unresolved bundled source links are advisory.
     """
+    if warnings is None:
+        warnings = []
     skill_md = root / "SKILL.md"
     if not skill_md.is_file():
         return [f"{root}: no SKILL.md"]
@@ -561,18 +709,20 @@ def check_tree(root: Path) -> list[str]:
         """Check the local paths a file names; return the ones that exist."""
         found = set()
         for href in parse_md(text)[1]:
-            target = href.split("#")[0]
-            if not is_local(href) or not target:
+            if not is_local(href):
+                continue
+            target = unquote(urlsplit(href).path)
+            if not target:
                 continue
             if not links:
                 problems.append(f"{md}: link {href}: name files by their path from the skill "
                                 "root, in backticks (`references/...`)")
-            elif (md.parent / target).exists():
+            elif (md.parent / target).resolve().is_relative_to(root.resolve()) and (md.parent / target).exists():
                 found.add((md.parent / target).resolve())
             else:
                 problems.append(f"{md}: broken link {href}")
         for path in PATH_RE.findall(text):
-            if (root / path).exists():
+            if (root / path).resolve().is_relative_to(root.resolve()) and (root / path).is_file():
                 found.add((root / path).resolve())
             else:
                 problems.append(f"{md}: {path} not found")
@@ -585,23 +735,34 @@ def check_tree(root: Path) -> list[str]:
                             "hop from it)")
         if ref.suffix == ".md" and ref.parent == root / "references":
             paths(ref, ref.read_text(encoding="utf-8"), links=False)
+        elif ref.suffix == ".md" and ref.is_relative_to(root / DOCS):
+            for token in parse(ref.read_text(encoding="utf-8")):
+                for child in token.children or []:
+                    url = child.attrGet("href") or child.attrGet("src")
+                    if not local(url) or not (path := unquote(urlsplit(url).path)):
+                        continue
+                    target = (ref.parent / path).resolve()
+                    if not target.is_relative_to(root.resolve()) or not target.is_file():
+                        warnings.append(f"{ref}: unresolved source link {url}")
     return problems
 
 
 def cmd_check(args) -> dict:
     root = Path(args.dir)
+    warnings = []
     return {"skill": str(root), "references": len(skill_files(root, "references")),
-            "problems": check_tree(root)}
+            "problems": check_tree(root, warnings), "warnings": warnings}
 
 
 def cmd_package(args) -> dict:
     """Zip a skill as <name>/... (the layout skill uploaders and `install` expect)."""
     src = Path(args.dir).resolve()
-    if problems := check_tree(src):
-        return {"problems": problems}
+    warnings = []
+    if problems := check_tree(src, warnings):
+        return {"problems": problems, "warnings": warnings}
     base = Path(args.output).with_suffix("") if args.output else src.parent / src.name
     archive = shutil.make_archive(str(base), "zip", root_dir=src.parent, base_dir=src.name)
-    return {"package": archive}
+    return {"package": archive, "warnings": warnings}
 
 
 def zip_skill_name(path: Path) -> str:
@@ -657,20 +818,136 @@ def cmd_install(args) -> dict:
     return {"installed": [install_one(src, to, args.force) for to in targets]}
 
 
+
+def cmd_subjects(args):
+    out = Path(args.out)
+    if not (out / "subjects.json").is_file():
+        raise Error("run build with your documentation sources first")
+    catalog = subjects.read(out / "subjects.json")
+    return {"catalog": str(out / "subjects.json"), "sources": catalog["sources"],
+            "subjects": catalog["subjects"]}
+
+
+def cmd_select(args):
+    out = Path(args.out)
+    catalog = subjects.read(out / "subjects.json")
+    if bool(args.ids) == bool(args.file):
+        raise Error("choose subject IDs or --file with a selection, not both")
+    selection = subjects.read(Path(args.file)) if args.file else subjects.by_id(catalog, args.ids)
+    scopes = subjects.validate(catalog, selection)
+    subjects.save(out / "selection.json", selection)
+    return {"selected": [s["name"] for s in scopes], "next": "repeat build with the same sources"}
+
+
+def map_sources(args, out, warnings):
+    sources = {}
+    manifest = out / "sources.json"
+    values = [src if "://" in src or src.startswith("git@") else str(Path(src).expanduser().resolve())
+              for src in args.source]
+    if manifest.exists() and subjects.read(manifest) != values:
+        raise Error("workspace belongs to different sources or source order, use a fresh -o")
+    out.mkdir(parents=True, exist_ok=True)
+    subjects.save(manifest, values)
+    for n, value in enumerate(values, 1):
+        sid = f"source-{n}"
+        work = out / "sources" / sid
+        task = Namespace(**(vars(args) | {"source": value, "out": work}))
+        fetched = cmd_fetch(task)
+        if fetched.get("warnings"):
+            warnings.append(f"{sid}: {fetched['warnings']}")
+        task.root = fetched["root"]
+        cmd_map(task)
+        sources[sid] = subjects.read(work / "taxonomy.json")
+    return sources
+
+
+def build_subject(args, out, sources, catalog, scope):
+    if "documents" not in scope:
+        if any(scope.get(k) for k in ("instructions", "include", "exclude")):
+            prompt = subjects.scope_prompt(catalog, scope)
+            key = hashlib.sha256(prompt.encode()).hexdigest()[:12]
+            path = f"scope/{scope['name']}-{key}"
+            text = answer(out, path + ".json", prompt, "the document mapping", args.agent, False)
+            if text is None:
+                return {"pending": [str(out / "prompts" / (path + ".md"))]}
+            try:
+                scope["documents"] = json.loads(unfence(text))
+            except ValueError as exc:
+                raise Error(f"invalid scope answer {path}.json: {exc}") from exc
+        else:
+            scope["documents"] = subjects.primary(catalog, scope)
+    subjects.validate(catalog, {"skills": [scope]})
+    workspace = subjects.prepare(out, catalog, sources, scope)
+    task = Namespace(**(vars(args) | {"out": workspace}))
+    result = cmd_plan(task)
+    if result.get("pending") or result.get("problems"):
+        return result
+    result.update(cmd_generate(task))
+    if not result.get("pending") and not result.get("problems"):
+        task.dir = result["skill"]
+        checked = cmd_check(task)
+        result["warnings"].extend(checked["warnings"])
+        result["problems"] = checked["problems"]
+    return result
+
+
 def cmd_build(args) -> dict:
-    result = cmd_fetch(args)
-    args.root = result["root"]
-    result |= cmd_map(args)
-    for step in (cmd_plan, cmd_generate):
-        result |= step(args)
-        if result.get("problems") or result.get("pending"):
-            if result.get("pending"):
-                result["next"] = pending_note("build")  # re-run the whole command
-            return result
-    args.dir = result["skill"]
-    result |= cmd_check(args)
-    if (args.to or args.project) and not result["problems"]:
-        result |= cmd_install(args)
+    out = Path(args.out)
+    warnings = []
+    sources = map_sources(args, out, warnings)
+    catalog = subjects.discover(out, sources)
+    selection_path = out / "selection.json"
+    if args.selection:
+        cmd_select(Namespace(out=out, ids=[], file=args.selection))
+    if not selection_path.exists():
+        return cmd_subjects(args) | {
+            "selection_required": True, "warnings": warnings,
+            "next": "Show subjects.md and ask which skills to build and what to include or "
+                    "exclude. Run select with IDs or --file, then repeat build."}
+    selection = subjects.read(selection_path)
+    scopes = subjects.validate(catalog, selection)
+    active = out / "active.json"
+    names = [s["name"] for s in scopes]
+    if active.exists():
+        for name in set(subjects.read(active)) - set(names):
+            if NAME_RE.fullmatch(name):
+                subjects.archive_output(out, name)
+    subjects.save(active, names)
+    result = {"builds": {}, "skills": [], "pending": [], "problems": [],
+              "warnings": warnings, "stats": {}}
+    for scope in scopes:
+        name = scope["name"]
+        try:
+            item = build_subject(args, out, sources, catalog, scope.copy())
+        except Error as exc:
+            item = {"problems": [str(exc)]}
+        result["builds"][name] = item
+        for key in ("pending", "problems", "warnings"):
+            result[key].extend(item.get(key, []))
+        for key, count in item.get("stats", {}).items():
+            result["stats"][key] = result["stats"].get(key, 0) + count
+        if not item.get("problems") and not item.get("pending"):
+            result["skills"].append(item["skill"])
+    if result["pending"]:
+        result["next"] = pending_note("build")
+    if result["problems"] or result["pending"] or not (args.to or args.project):
+        return result
+    if args.to and args.project:
+        raise Error("pass --to or --project, not both")
+    targets = project_skill_dirs(Path(args.project).expanduser().resolve()) if args.project else [
+        Path(args.to).expanduser().resolve()]
+    for target in targets:
+        for src in result["skills"]:
+            dest = target / Path(src).name
+            if (dest.resolve() == Path(src).resolve() or dest.is_symlink()
+                    or (dest.exists() and not dest.is_dir())
+                    or (target.exists() and not target.is_dir())):
+                result["problems"].append(f"invalid install destination: {dest}")
+            elif dest.exists() and not args.force:
+                result["problems"].append(f"{dest} exists (use --force to replace it)")
+    if not result["problems"]:
+        result["installed"] = [install_one(Path(src), dest, args.force)
+                               for src in result["skills"] for dest in targets]
     return result
 
 
@@ -697,9 +974,7 @@ def main() -> int:
     sub = parser.add_subparsers(required=True, metavar="command")
 
     source = argparse.ArgumentParser(add_help=False)
-    source.add_argument("source", help="docs: a root .md/.rst/.html file or docs folder, a git "
-                        "URL (GitHub/GitLab .../tree|blob/<ref>/<path> too), or a docs web page "
-                        "(Read the Docs or any site)")
+    source_help = "local docs file/folder, git repository or documentation website"
     source.add_argument("--ref", help="git branch or tag (default: the repo's default branch)")
     source.add_argument("--path", help="docs directory or root .md inside the source")
     source.add_argument("--refresh", action="store_true", help="fetch again instead of reusing <out>/fetch")
@@ -713,11 +988,21 @@ def main() -> int:
 
     p = sub.add_parser("fetch", parents=[common, workspace, source],
                        help="get the docs and find the root doc")
+    p.add_argument("source", help=source_help)
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("map", parents=[common, workspace], help="crawl docs into a taxonomy")
     p.add_argument("root", help="root markdown doc, e.g. docs/index.md")
+    p.add_argument("--base-url", help="HTTP(S) docs directory for omitted files")
     p.set_defaults(func=cmd_map)
+
+    p = sub.add_parser("subjects", parents=[common, workspace], help="show subjects from build")
+    p.set_defaults(func=cmd_subjects)
+
+    p = sub.add_parser("select", parents=[common, workspace], help="choose subjects for build")
+    p.add_argument("ids", nargs="*", help="one or more numbers or IDs from subjects")
+    p.add_argument("--file", help="JSON file with refined skill selections")
+    p.set_defaults(func=cmd_select)
 
     p = sub.add_parser("plan", parents=[common, workspace, agent],
                        help="agent plans the skill's topics")
@@ -744,6 +1029,9 @@ def main() -> int:
 
     p = sub.add_parser("build", parents=[common, workspace, agent, source, target],
                        help="fetch + map + plan + generate + check (+ install with --to/--project)")
+    p.add_argument("source", nargs="+", help=source_help)
+    p.add_argument("--base-url", help="HTTP(S) docs directory for omitted files")
+    p.add_argument("--selection", help="explicit user selection JSON for unattended builds")
     p.set_defaults(func=cmd_build, only=None)
 
     args = parser.parse_args()
@@ -759,7 +1047,12 @@ def main() -> int:
         for key, value in result.items():
             if key == "problems":
                 continue
-            if isinstance(value, list):
+            if key == "subjects":
+                print((Path(args.out) / "subjects.md").read_text(encoding="utf-8"))
+            elif key == "builds":
+                for name, item in value.items():
+                    print(f"{name}: {item.get('plan', 'pending')} {item.get('stats', '')}")
+            elif isinstance(value, list):
                 print(f"{key}:" + "".join(f"\n  {v}" for v in value))
             else:
                 print(f"{key}: {value}")
