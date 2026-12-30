@@ -10,11 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "skills/iskillz/scripts"))
-import skilltree as st  # noqa: E402
-import subjects  # noqa: E402
-import documents  # noqa: E402
-import docsource  # noqa: E402
+from iskillz import cli as st, docsource, documents, subjects
 
 
 def node(name, *sources, **other):
@@ -58,7 +54,7 @@ class Workflow(unittest.TestCase):
 
     def cli(self, *args, failure=False):
         stdout, stderr = io.StringIO(), io.StringIO()
-        with patch.object(sys, "argv", ["skilltree.py", *map(str, args), "--json"]), \
+        with patch.object(sys, "argv", ["iskillz", *map(str, args), "--json"]), \
                 redirect_stdout(stdout), redirect_stderr(stderr):
             code = st.main()
         self.assertEqual(code, int(failure), stderr.getvalue() + stdout.getvalue()[:1000])
@@ -431,7 +427,7 @@ class MoonshineRegression(unittest.TestCase):
     """Read the frozen example as a fixture. No sibling checkout or network required."""
 
     def test_baseline_links_and_prompt_cost(self):
-        baseline = ROOT / "examples/moonshine"
+        baseline = ROOT / "tests/fixtures/moonshine"
         before = baseline / "moonshine-voice"
         warnings = []
         self.assertEqual(st.check_tree(before, warnings), [])
@@ -464,7 +460,7 @@ class MoonshineRegression(unittest.TestCase):
             self.assertNotIn("references/reference.md", (after / "SKILL.md").read_text())
 
     def test_language_tabs_and_trigger_evidence(self):
-        docs = ROOT / "examples/moonshine/moonshine-voice/references/docs"
+        docs = ROOT / "tests/fixtures/moonshine/moonshine-voice/references/docs"
         quick = (docs / "quickstart.md").read_text()
         python = documents.excerpt(quick, ["quickstart/python"])
         self.assertIn("pip install moonshine-voice", python)
@@ -475,3 +471,16 @@ class MoonshineRegression(unittest.TestCase):
         self.assertIn("moonshine-voice[finetune]", terms)
         self.assertIn("speaker identification (diarization)",
                       subjects.feature_terms((docs / "index.md").read_text()))
+
+
+class Package(unittest.TestCase):
+    def test_prompts_ship_with_the_package(self):
+        for name in ("planning.md", "writing.md"):
+            self.assertTrue((st.REFS / name).is_file(), name)
+
+    def test_command_is_named_iskillz(self):
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["iskillz", "--help"]), redirect_stdout(out), \
+                self.assertRaises(SystemExit):
+            st.main()
+        self.assertTrue(out.getvalue().startswith("usage: iskillz"))

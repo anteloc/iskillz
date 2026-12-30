@@ -46,7 +46,7 @@ for _prefix in ("!", "tag:yaml.org,2002:python/"):
     MkdocsLoader.add_multi_constructor(_prefix, lambda loader, suffix, node: None)
 
 
-USER_AGENT = "Mozilla/5.0 (compatible; skilltree-docs-fetcher)"
+USER_AGENT = "Mozilla/5.0 (compatible; iskillz-docs-fetcher)"
 GIT_URL_RE = re.compile(
     r"^https://(?P<host>github\.com|gitlab\.com|bitbucket\.org)/(?P<repo>[^/]+/[^/#?]+?)(?:\.git)?"
     r"(?:(?:/-)?/(?:tree|blob|src)/(?P<ref>[^/]+)(?:/(?P<path>[^?#]*?))?)?/?(?:[?#].*)?$")
@@ -60,7 +60,7 @@ def is_remote(source: str) -> bool:
 
 def write_nav(out: Path, nav: list) -> None:
     (out / "mkdocs.yml").write_text(
-        "# Written by skilltree fetch: the docs hierarchy, for `map`.\n"
+        "# Written by iskillz fetch: the docs hierarchy, for `map`.\n"
         + yaml.safe_dump({"docs_dir": "docs", "nav": nav}, sort_keys=False, allow_unicode=True))
 
 
@@ -800,7 +800,7 @@ class MarkdownSite:
         return url
 
     def links(self, text: str, page: str):
-        from documents import parse
+        from .documents import parse
 
         for token in parse(text):
             for child in token.children or []:
@@ -828,7 +828,7 @@ class MarkdownSite:
         return failure
 
     def relink(self, text: str, page: str, here: str) -> str:
-        from documents import destinations
+        from .documents import destinations
 
         edits = []
         for start, end, href in destinations(text):

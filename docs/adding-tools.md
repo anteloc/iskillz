@@ -1,25 +1,19 @@
-# Adding a tool to this skill
+# Adding a tool to iskillz
 
-Tools are subcommands of `scripts/skilltree.py`, a plain Python script:
-`python3 <skill-dir>/scripts/skilltree.py <command>` works with no install
-step, because `scripts/bootstrap.py` installs `scripts/requirements.txt` into
-a private virtualenv on first run. Keep it that way: no packaging, no entry points, no
-tool beyond Python.
+Tools are subcommands of the `iskillz` command, defined in
+`src/iskillz/cli.py`. The skill in `skills/iskillz/` documents them for agents.
 
 ## Checklist
 
-1. Write a `cmd_<name>(args) -> dict` function in `scripts/skilltree.py`.
+1. Write a `cmd_<name>(args) -> dict` function in `src/iskillz/cli.py`.
 2. Register it in `main()` with `sub.add_parser(...)` and
    `set_defaults(func=cmd_<name>)`; reuse the `common` / `workspace` /
    `agent` parent parsers for the shared options.
-3. Document it in `SKILL.md` (pipeline table plus a short section): the
+3. Document it in `skills/iskillz/SKILL.md` (pipeline table plus a short section): the
    agent only discovers tools that are documented there.
-4. Third-party packages: add them to `scripts/requirements.txt` (what users
-   get) and to `MODULES` in `scripts/bootstrap.py` (the import names it checks
-   for), and to `pyproject.toml` (repo root, not shipped with the skill) for the dev
-   environment. Prefer a ready-made
-   package over ad-hoc code.
-5. Test it (see below) before committing.
+4. Third-party packages: add them with `uv add <package>`, which updates
+   `pyproject.toml` and `uv.lock`. Prefer a ready-made package over ad-hoc code.
+5. Add a test in `tests/` and run it (see below) before committing.
 
 ## Tool contract
 
@@ -29,8 +23,8 @@ tool beyond Python.
   traceback, exit 1.
 - No network calls or writes outside the paths the user asked about, unless
   the tool's documented purpose requires it.
-- Files the tool needs at runtime go in `references/` and are read through
-  `REFS`.
+- Files the tool needs at runtime go in `src/iskillz/prompts/` and are read
+  through `REFS`.
 
 ## Template
 
@@ -51,9 +45,10 @@ p.set_defaults(func=cmd_hello)
 ## Testing
 
 ```bash
-python3 scripts/skilltree.py <name> --help
-python3 scripts/skilltree.py <name> <example-input>
-python3 scripts/skilltree.py <name> --json <example-input>
+uv run iskillz <name> --help
+uv run iskillz <name> <example-input>
+uv run iskillz <name> --json <example-input>
+uv run python -m unittest discover -s tests
 ```
 
 Verify the exit code (`echo $?`) for both a successful and a failing run.

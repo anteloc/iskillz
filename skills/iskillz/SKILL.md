@@ -27,10 +27,9 @@ and specialized details behind direct links.
 | Turn a recurring task or workflow into a skill | [Write a skill by hand](#write-a-skill-by-hand) |
 | Fix, review, refactor, test or refresh a skill | [Maintain and verify](#maintain-and-verify) |
 
-Run `python3 <skill-dir>/scripts/skilltree.py` with Python 3.11+ from any
-directory. `<skill-dir>` is the directory containing this file. Use `python`
-on Windows. The script installs missing dependencies into
-`~/.cache/iskillz/venv` on first use. All commands support `--json`.
+Run the `iskillz` command from the project root. Prefix it with `uv run` in
+a project that uses uv. If the command is missing, ask the user to install
+the `iskillz` package. All commands support `--json`.
 
 ## Build from documentation
 
@@ -58,10 +57,10 @@ Build one skill per subject the user selects. Each skill works on its own.
    its `SKILL.md` and follow the relevant link.
 
 ```bash
-python3 <skill-dir>/scripts/skilltree.py build SOURCE_1 SOURCE_2 -o work
-python3 <skill-dir>/scripts/skilltree.py subjects -o work
-python3 <skill-dir>/scripts/skilltree.py select 1 3 -o work
-python3 <skill-dir>/scripts/skilltree.py build SOURCE_1 SOURCE_2 -o work
+iskillz build SOURCE_1 SOURCE_2 -o work
+iskillz subjects -o work
+iskillz select 1 3 -o work
+iskillz build SOURCE_1 SOURCE_2 -o work
 ```
 
 ## Refine each selection
@@ -118,8 +117,8 @@ constants and data structures sections from the C API page.
 | `map ROOT.md` | Read navigation or crawl Markdown links. Save taxonomy JSON and Mermaid. |
 | `subjects` | Redisplay the numbered catalog from `build`. |
 | `select IDS...` | Save the selection for the next build. |
-| `plan` | Follow [planning](references/planning.md) to group selected docs into tasks. |
-| `generate` | Follow [writing](references/writing.md) for the root and necessary guides. |
+| `plan` | Write a prompt for grouping the selected docs into tasks. The prompt holds the planning rules. |
+| `generate` | Write prompts for the root and necessary guides. Each prompt holds the writing rules. |
 | `check DIR` | Validate metadata, size, one-hop navigation, paths and source links. |
 | `package DIR` | Check and zip one skill with its top-level folder. |
 | `install DIR_OR_ZIP` | Copy one skill to `--to` or `--project`. Existing installs require `--force`. |
@@ -213,7 +212,7 @@ to edit a skill description should go to the authoring workflow.
 - Run the check on the skill's directory. Fix reported problems and rerun.
 
 ```bash
-python3 <skill-dir>/scripts/skilltree.py check skills/skill-inventory
+iskillz check skills/skill-inventory
 ```
 
 - In a fresh session, confirm discovery, try the intended request and a
@@ -232,7 +231,6 @@ Open the guide that fits the current task. Consult its source for more detail.
 | Test missed or unwanted activations | [Triggers](references/triggers.md) | [Optimizing descriptions](references/docs/skill-creation-optimizing-descriptions.md) |
 | Package a command that agents can run and retry | [Scripts](references/scripts.md) | [Using scripts](references/docs/skill-creation-using-scripts.md) |
 | Compare results with a baseline and catch regressions | [Evaluation](references/evaluation.md) | [Evaluating outputs](references/docs/skill-creation-evaluating-skills.md) |
-| Extend the `skilltree.py` CLI | [Adding tools](references/adding-tools.md) | |
 
 The [overview](references/docs/home.md) explains how skills load.
 The [quickstart](references/docs/skill-creation-quickstart.md) walks

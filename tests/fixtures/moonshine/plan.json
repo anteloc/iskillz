@@ -1,0 +1,106 @@
+{
+  "docs_dir": "../../../moonshine/docs",
+  "skill": {
+    "name": "moonshine-voice",
+    "description": "Moonshine Voice (pip install moonshine-voice, Python module moonshine_voice) is an open source, on-device speech toolkit for Python, JavaScript/WebAssembly, iOS, Android, desktop and C/C++. Covers speech-to-text and live captions (Transcriber, MicTranscriber, Stream, TranscriptEventListener), key-term and context biasing, text-to-speech and voice cloning (TextToSpeech, GraphemeToPhonemizer), voice agents (AgentFlow, Dialog), choosing and downloading models, adding the library to an app or building it from source, debugging, and the C API (moonshine_* functions and options). Use when a task mentions Moonshine or moonshine-voice, code imports moonshine_voice, or a project needs on-device speech recognition, speech synthesis or a voice assistant.",
+    "sources": [
+      "index.md",
+      "quickstart.md",
+      "using/index.md",
+      "examples.md"
+    ],
+    "children": [
+      {
+        "name": "transcription",
+        "description": "Speech-to-text from files or the microphone, streaming audio in, and handling transcript events.",
+        "sources": [
+          "using/transcription.md"
+        ]
+      },
+      {
+        "name": "domain-customization",
+        "description": "When transcripts get jargon, names or acronyms wrong: key terms, context biasing, measuring the gain, fine-tuning.",
+        "sources": [
+          "models/domain-customization.md"
+        ]
+      },
+      {
+        "name": "voice-agent",
+        "description": "Spoken dialogs, voice forms and assistants with AgentFlow and Dialog: questions, confirmations, spelled input, streamed replies.",
+        "sources": [
+          "using/conversational-agent.md"
+        ]
+      },
+      {
+        "name": "text-to-speech",
+        "description": "Speaking text, streaming LLM output to audio, choosing or cloning a voice, and grapheme-to-phoneme conversion.",
+        "sources": [
+          "using/text-to-speech.md"
+        ]
+      },
+      {
+        "name": "model-selection",
+        "description": "Which model size or language to pick: available models, accuracy, speed benchmarks, quantization, HuggingFace.",
+        "sources": [
+          "models/index.md",
+          "models/available-models.md",
+          "models/accuracy.md",
+          "using/benchmarks.md",
+          "models/quantization.md",
+          "models/huggingface.md"
+        ]
+      },
+      {
+        "name": "model-downloads",
+        "description": "Getting model files onto a device: automatic downloads, the cache directory, download manifests, offline bundling.",
+        "sources": [
+          "using/downloading-models.md",
+          "api/options.md"
+        ]
+      },
+      {
+        "name": "app-integration",
+        "description": "Adding the library to an iOS, Android, desktop or other app, building it with CMake, bindings and porting.",
+        "sources": [
+          "using/adding-the-library.md",
+          "using/building-from-source.md"
+        ]
+      },
+      {
+        "name": "debugging",
+        "description": "When output is missing or wrong: console logs, saving the input audio, logging API calls.",
+        "sources": [
+          "using/debugging.md"
+        ]
+      },
+      {
+        "name": "reference",
+        "description": "Exact signatures, options, defaults and C functions, rather than a how-to.",
+        "sources": [],
+        "children": [
+          {
+            "name": "classes",
+            "description": "The high-level classes of the language bindings: constructors, methods, events, properties.",
+            "sources": [
+              "api/classes.md"
+            ]
+          },
+          {
+            "name": "options",
+            "description": "Every option name, value and default, for each component.",
+            "sources": [
+              "api/options.md"
+            ]
+          },
+          {
+            "name": "c-api",
+            "description": "The C API: constants, data structures, functions, and who owns and frees memory.",
+            "sources": [
+              "api/c-api.md"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

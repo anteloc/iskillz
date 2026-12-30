@@ -16,7 +16,7 @@
     {
       "id": 3,
       "prompt": "In a temporary copy of skills/iskillz, rename references/authoring.md to references/workflows.md. Preserve the guidance, update the callers and show me how you checked the change. Leave the original alone.",
-      "expected_output": "The copy keeps the directory name iskillz, its scripts and all source documents. The root links to the renamed guide, references/validation.md uses the new path, and the project check passes. The original tree is unchanged.",
+      "expected_output": "The copy keeps the directory name iskillz, its guides and all source documents. The root links to the renamed guide, references/validation.md uses the new path, and the project check passes. The original tree is unchanged.",
       "files": []
     },
     {

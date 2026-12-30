@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Turn documentation into independent skills for user-selected subjects.
 
 Pipeline. Every step reads and writes files in the --out workspace, so you can
@@ -24,7 +23,7 @@ lists what is pending; the agent writes the answers and runs the same command
 again. On the command line, pass --agent "<command>" (e.g. --agent "claude -p")
 to have the script pipe each prompt to that agent and save its answers itself.
 Answers are reused on later runs (--redo asks again). The agent instructions
-are references/planning.md and references/writing.md either way.
+are prompts/planning.md and prompts/writing.md in this package either way.
 """
 
 import argparse
@@ -43,21 +42,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-sys.dont_write_bytecode = True  # no __pycache__ inside installed skills (often committed)
+import yaml
+from skills_ref import validate
 
-import bootstrap  # noqa: E402
+from . import subjects
+from .docsource import Error, MkdocsLoader, fetch as fetch_docs, git_info
+from .documents import (anchors, parse, local, relative_target, rewrite, sections,
+                        source_path, source_text)
 
-bootstrap.ensure()  # plain Python: installs the dependencies below on first run
-
-import yaml  # noqa: E402
-import subjects  # noqa: E402
-from documents import (anchors, parse, local, relative_target, rewrite, sections,  # noqa: E402
-                       source_path, source_text)  # noqa: E402
-from skills_ref import validate  # noqa: E402
-
-from docsource import Error, MkdocsLoader, fetch as fetch_docs, git_info  # noqa: E402
-
-REFS = Path(__file__).resolve().parent.parent / "references"
+REFS = Path(__file__).resolve().parent / "prompts"  # agent instructions put into prompts
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_LINES = 500  # Agent Skills guidance for a SKILL.md body
 MAX_TOKENS = 5000  # same, estimated at 4 characters a token
@@ -983,7 +976,7 @@ def main() -> int:
     agent.add_argument("-j", "--jobs", type=int, default=4,
                        help="with --agent: skills written in parallel (default: 4)")
 
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(prog="iskillz", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(required=True, metavar="command")
 
     source = argparse.ArgumentParser(add_help=False)
@@ -1052,7 +1045,7 @@ def main() -> int:
     try:
         result = args.func(args)
     except Error as exc:
-        print(f"skilltree: {exc}", file=sys.stderr)
+        print(f"iskillz: {exc}", file=sys.stderr)
         return 1
 
     if args.json:

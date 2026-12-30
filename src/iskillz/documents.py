@@ -8,7 +8,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import image, link
 
-from docsource import Error
+from .docsource import Error
 
 # MkDocs tabs indent text by four spaces, including fenced code.
 TAB = re.compile(r'^===\+?\s+"([^"]+)"\s*$', re.M)

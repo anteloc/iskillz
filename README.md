@@ -51,12 +51,13 @@ graph TD
   check --> skills["Independent installable skills"]
 ```
 
-The CLI uses Python 3.11+. For example, with local docs in `docs/`, run
+Your agent drives the `iskillz` command for you. To see what it does, with local
+docs in `docs/`, run
 
 ```bash
-python3 skills/iskillz/scripts/skilltree.py build docs/ -o work
-python3 skills/iskillz/scripts/skilltree.py select 1 3 -o work
-python3 skills/iskillz/scripts/skilltree.py build docs/ -o work
+uv run iskillz build docs/ -o work
+uv run iskillz select 1 3 -o work
+uv run iskillz build docs/ -o work
 ```
 
 Use numbers from your own catalog. For refinements use `select --file choices.json`
@@ -67,70 +68,51 @@ separate prompts and answers under `work/builds/`.
 
 ## Installation
 
-These are required both for installing and using **iskillz**:
+**iskillz** comes in two parts, installed in the project where you'll use it:
 
-- [Python 3.11+](https://www.python.org/downloads/), used for running the python scripts on the skill.
-- [git](https://git-scm.com/downloads), to fetch docs from repositories.
-- A skill-capable agent (Claude Code, Qwen Code, Codex, ...). 
+- The **`iskillz` Python package**: the command that fetches docs, builds and checks skills.
+- The **iskillz skill**: the instructions that teach your agent to use that command.
 
-The installation process will copy the required **iskillz** files and scripts to agents skills directories, and run a `bootstrap.py` script  **when first used**, in order to **install** the required python dependencies on a private `~/.cache/iskillz/venv.
+You need [Python 3.11+](https://www.python.org/downloads/) with [uv](https://docs.astral.sh/uv/) (or pip),
+[git](https://git-scm.com/downloads) to fetch docs from repositories, and a skill-capable
+agent (Claude Code, Qwen Code, Codex, ...). [Node.js](https://nodejs.org/) is optional, for `npx`.
 
-### Method 1: installer (recommended)
+Run these in your project:
 
-Needs `curl` (preinstalled on macOS and most Linux).
+1. Add the Python package:
 
-**For a single project,** run at your project's directory:
+   ```sh
+   # with uv
+   uv add --dev "iskillz @ https://github.com/anteloc/iskillz/releases/download/v0.1.0/iskillz-0.1.0-py3-none-any.whl"
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/anteloc/iskillz/master/install.sh | sh
-```
+   # or pip
+   pip install "iskillz @ https://github.com/anteloc/iskillz/releases/download/v0.1.0/iskillz-0.1.0-py3-none-any.whl"
+   ```
 
-This will copy **iskillz** skill under every `.<agent>/skills` directory present, like e.g. `.claude/skills` or `.codex/skills`.
+   Not a Python project? Install the command for your user instead, with
+   `uv tool install` and the same `"iskillz @ ..."` argument.
 
-If no skills directory present, it will create a new `.claude/skills` by default.
+2. Add the [iskillz skill](skills/iskillz/SKILL.md), using **the same version**:
 
-**For all your projects,** add a `--global` flag, run from any directory:
+   ```sh
+   npx skills add "anteloc/iskillz#v0.1.0" --skill iskillz
+   ```
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/anteloc/iskillz/master/install.sh | sh -s -- --global
-```
+   Or without Node.js:
 
-This installs **iskillz**  globally to your personal skill directories (`~/.claude/skills/`, ...), making it available to your agents on every project.
+   ```sh
+   mkdir -p .agents/skills .claude/skills && \
+   curl -fsSL https://github.com/anteloc/iskillz/archive/v0.1.0.tar.gz | \
+     tar -xz --strip-components=2 -C .agents/skills iskillz-0.1.0/skills/iskillz && \
+   ln -sfn ../../.agents/skills/iskillz .claude/skills/iskillz
+   ```
 
-**For a specific agent**, like e.g. Qwen Code:
+   The skill is a folder, not a single file: it also carries guides and the
+   Agent Skills documentation.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/anteloc/iskillz/master/install.sh | sh -s -- --agent qwen
-```
+Every release lists both commands for its version on the
+[releases page](https://github.com/anteloc/iskillz/releases).
 
-All installer options, passed after `sh -s --`:
-
-| Option         | Does                                                                          |
-| -------------- | ----------------------------------------------------------------------------- |
-| `DIR`          | install into that project instead of the current directory                    |
-| `--global`     | install into your personal skill directories                                  |
-| `--agent NAME` | repeatable, add one per target agent: `agents`, `claude`,  `qwen`, `codex`... |
-| `--ref REF`    | install a branch, tag or commit (default: `master`)                           |
-| `--force`      | replace a pre-existing `.<agent>/skills/iskillz/` installation                |
-
-### Method 2: skills CLI
-
-Needs [Node.js](https://nodejs.org/) (for `npx`). 
-
-Run from your project's root:
-
-```sh
-npx skills add anteloc/iskillz
-```
-
-This will install the skill under `.agents/skills`
-
-Then, symlink from other agents dirs if you need to, like e.g.:
-
-```
-mkdir -p .claude/skills && cd .claude/skills
-ln -s ../../.agents/skills/iskillz iskillz
-```
 ## Usage Examples
 
 If your agent doesn't detect the new skill, exit your current chat session and start a new one.
@@ -148,7 +130,7 @@ For example, in a robotics project:
 ### Use a published Markdown or text document
 
 ```bash
-python3 skills/iskillz/scripts/skilltree.py build https://docs.typesafe.ai/cookbooks.md -o work
+uv run iskillz build https://docs.typesafe.ai/cookbooks.md -o work
 ```
 
 Markdown URLs and explicit `llms.txt` indexes follow linked Markdown pages
@@ -198,55 +180,68 @@ No API docs needed, just a task you keep repeating:
 
 ```
 iskillz/
-├── skills/iskillz/          # the skill itself: all that gets installed
+├── src/iskillz/             # the Python package: the `iskillz` command
+│   ├── cli.py               # CLI, generation, validation and installation
+│   ├── subjects.py          # subject catalog, scope and per-skill workspaces
+│   ├── documents.py         # section selection and source link rewriting
+│   ├── docsource.py         # fetch: local / git / website docs -> markdown (pandoc)
+│   └── prompts/
+│       ├── planning.md      # agent rules: docs taxonomy -> skill plan
+│       └── writing.md       # agent rules: writing SKILL.md or a topic guide
+├── skills/iskillz/          # the skill: what agents read
 │   ├── SKILL.md             # build from docs, write by hand, maintain and verify
-│   ├── scripts/
-│   │   ├── skilltree.py     # CLI, generation, validation and installation
-│   │   ├── subjects.py      # subject catalog, scope and per-skill workspaces
-│   │   ├── documents.py     # section selection and source link rewriting
-│   │   ├── docsource.py     # fetch: local / git / website docs -> markdown (pandoc)
-│   │   ├── bootstrap.py     # first run: installs requirements.txt into a private virtualenv
-│   │   └── requirements.txt # runtime Python packages
 │   ├── references/
-│   │   ├── planning.md      # agent rules: docs taxonomy -> skill plan
-│   │   ├── writing.md       # agent rules: writing SKILL.md or a topic guide
-│   │   ├── adding-tools.md  # how to add and register new tools
 │   │   ├── authoring.md     # turning a worked task into a skill
 │   │   ├── validation.md    # frontmatter, layout and check failures
 │   │   ├── triggers.md      # testing when a skill activates
 │   │   ├── scripts.md       # bundling commands agents can run and retry
 │   │   ├── evaluation.md    # comparing a skill revision with a baseline
 │   │   └── docs/            # Agent Skills documentation (agentskills.io)
-│   ├── evals/evals.json     # sample cases for testing changes to iskillz (not installed)
+│   ├── evals/evals.json     # sample cases for testing changes to the skill
 │   ├── LICENSE              # copy of the root license, shipped with the skill
 │   └── CC-BY-SA-4.0         # copy of the root license, shipped with the skill
-├── install.sh               # one-line installer into a project
-├── examples/ldraw-nova/     # worked example on the ldraw-nova toolkit docs
-├── examples/ldraw-xray/     # worked example on the ldraw-xray CLI docs
-├── examples/moonshine/      # historical Moonshine Voice baseline before subject selection
-├── examples/mujoco/         # worked example on the MuJoCo docs
-├── examples/pyldraw3/       # worked example on the pyldraw3 docs
-├── examples/typesafe-jev/   # worked example on the TypeSafe Jev API docs
-│                            # (all but moonshine predate the one-SKILL.md layout:
-│                            #  they still nest a SKILL.md per topic)
-├── pyproject.toml           # dev environment (optional, uv)
-├── uv.lock                  # lockfile for the dev environment (uv)
+├── examples/                # skills built with iskillz: clingo, clintest, ldraw-xray,
+│                            # moonshine-voice, mujoco, pyldraw3, typesafe-cookbooks
+│                            # and typesafe-docs
+├── tests/                   # offline regression tests
+│   └── fixtures/moonshine/  # frozen Moonshine Voice build, the tests' baseline
+├── docs/adding-tools.md     # how to add a subcommand to the CLI
+├── .github/workflows/
+│   └── release.yml          # builds and publishes the wheel for each version tag
+├── pyproject.toml           # package metadata; the version comes from the git tag
+├── uv.lock                  # locked dependencies (uv)
 ├── LICENSE                  # AGPL-3.0 (code)
 └── CC-BY-SA-4.0             # CC BY-SA 4.0 (documentation/research)
 ```
 
 ## Develop
 
-Run the offline regression tests and skill validation from the repository root.
-
 ```bash
-uv run python -m unittest discover -s tests -v
-uv run python skills/iskillz/scripts/skilltree.py check skills/iskillz
+git clone https://github.com/anteloc/iskillz.git
+cd iskillz
+uv run python -m unittest discover -s tests -v   # offline regression tests
+uv run iskillz check skills/iskillz              # validate the skill itself
 ```
+
+`uv run` installs the package in editable mode, so code changes take effect
+right away. To add a subcommand, see [adding tools](docs/adding-tools.md).
 
 Use the [sample evaluation cases](skills/iskillz/evals/evals.json) to test changes
 to the skill in a disposable checkout. Give the agent only the case prompt and keep
 the expected output for grading.
+
+## Release
+
+Push a version tag on a `master` commit:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests, builds the
+wheel (its version is the tag) and attaches it to the GitHub release for that tag.
+A release candidate such as `v0.1.0rc1` can be tagged on any branch and becomes a
+pre-release. Then update the version in the install commands above.
 
 ## License
 

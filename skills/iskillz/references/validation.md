@@ -1,6 +1,6 @@
 # Validate a skill and repair its layout
 
-Run `skilltree.py check` after creating, renaming or splitting a skill.
+Run `iskillz check` after creating, renaming or splitting a skill.
 It calls the Agent Skills validator and checks how files fit together.
 Use the diagnostic to choose the repair, then repeat the same check.
 
@@ -20,14 +20,12 @@ Follow it with the Markdown instructions.
 | `allowed-tools` | Optional, experimental, space-separated tool names. Support varies by client. |
 
 The specification shows `skills-ref validate ./my-skill`. The reference
-package that `skilltree.py` installs on first use exposes the command as
-`agentskills`. To isolate format errors, run it with the target skill path.
-The path below is the default. `ISKILLZ_VENV` or `XDG_CACHE_HOME` can move
-it, and Windows uses `Scripts` instead of `bin`. If the script ran in an
-environment that already had its dependencies, use that environment's copy.
+package installed with iskillz exposes the command as `agentskills`. To
+isolate format errors, run it with the target skill path. Prefix it with
+`uv run` in a project that uses uv.
 
 ```sh
-~/.cache/iskillz/venv/bin/agentskills validate path/to/skill
+agentskills validate path/to/skill
 ```
 
 For example, if the directory is `pdf-processing` and the YAML says

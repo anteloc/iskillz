@@ -5,8 +5,8 @@ import json
 import os
 import re
 
-from docsource import Error
-from documents import excerpt, parse, sections
+from .docsource import Error
+from .documents import excerpt, parse, sections
 
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
