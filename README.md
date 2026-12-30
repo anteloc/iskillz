@@ -15,6 +15,10 @@ This skill will make possible generating new skills for:
 - AGENTS.md and their referenced documents
 - And more... 😉
 
+It also knows the [Agent Skills](https://agentskills.io) format itself, so it can
+help you **write skills by hand** from your own workflows, and **review, fix, test
+and maintain** the ones you already have.
+
 ## From documentation to focused skills
 
 Give your agent one or more documentation sources. It will show the main
@@ -179,13 +183,23 @@ When a need for a missing API skill is detected, it will offer to build one befo
 > Add a script that loads models/arm.xml with mujoco and steps the simulation
 > for 5 seconds.
 
+### Turn a workflow into a skill
+
+No API docs needed, just a task you keep repeating:
+
+> Turn our release checklist into a reusable skill with a verification step.
+
+### Fix or improve an existing skill
+
+> Our review skill opens on every Markdown edit. Can you narrow it and test the fix?
+
 
 ## Structure
 
 ```
 iskillz/
 ├── skills/iskillz/          # the skill itself: all that gets installed
-│   ├── SKILL.md             # how to run the pipeline
+│   ├── SKILL.md             # build from docs, write by hand, maintain and verify
 │   ├── scripts/
 │   │   ├── skilltree.py     # CLI, generation, validation and installation
 │   │   ├── subjects.py      # subject catalog, scope and per-skill workspaces
@@ -196,7 +210,14 @@ iskillz/
 │   ├── references/
 │   │   ├── planning.md      # agent rules: docs taxonomy -> skill plan
 │   │   ├── writing.md       # agent rules: writing SKILL.md or a topic guide
-│   │   └── adding-tools.md  # how to add and register new tools
+│   │   ├── adding-tools.md  # how to add and register new tools
+│   │   ├── authoring.md     # turning a worked task into a skill
+│   │   ├── validation.md    # frontmatter, layout and check failures
+│   │   ├── triggers.md      # testing when a skill activates
+│   │   ├── scripts.md       # bundling commands agents can run and retry
+│   │   ├── evaluation.md    # comparing a skill revision with a baseline
+│   │   └── docs/            # Agent Skills documentation (agentskills.io)
+│   ├── evals/evals.json     # sample cases for testing changes to iskillz (not installed)
 │   ├── LICENSE              # copy of the root license, shipped with the skill
 │   └── CC-BY-SA-4.0         # copy of the root license, shipped with the skill
 ├── install.sh               # one-line installer into a project
@@ -223,7 +244,14 @@ uv run python -m unittest discover -s tests -v
 uv run python skills/iskillz/scripts/skilltree.py check skills/iskillz
 ```
 
+Use the [sample evaluation cases](skills/iskillz/evals/evals.json) to test changes
+to the skill in a disposable checkout. Give the agent only the case prompt and keep
+the expected output for grading.
+
 ## License
 
 - Code: [AGPL-3.0](LICENSE)
 - Documentation and research material: [CC BY-SA 4.0](CC-BY-SA-4.0)
+- Agent Skills documentation bundled in `skills/iskillz/references/docs/`, by
+  [Agent Skills contributors](https://github.com/agentskills/agentskills):
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
