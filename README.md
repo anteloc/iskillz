@@ -83,10 +83,10 @@ Run these in your project:
 
    ```sh
    # with uv
-   uv add --dev "iskillz @ https://github.com/anteloc/iskillz/releases/download/v0.1.0/iskillz-0.1.0-py3-none-any.whl"
+   uv add --dev "iskillz @ https://github.com/anteloc/iskillz/releases/download/v0.5.0/iskillz-0.5.0-py3-none-any.whl"
 
    # or pip
-   pip install "iskillz @ https://github.com/anteloc/iskillz/releases/download/v0.1.0/iskillz-0.1.0-py3-none-any.whl"
+   pip install "iskillz @ https://github.com/anteloc/iskillz/releases/download/v0.5.0/iskillz-0.5.0-py3-none-any.whl"
    ```
 
    Not a Python project? Install the command for your user instead, with
@@ -95,15 +95,15 @@ Run these in your project:
 2. Add the [iskillz skill](skills/iskillz/SKILL.md), using **the same version**:
 
    ```sh
-   npx skills add "anteloc/iskillz#v0.1.0" --skill iskillz
+   npx skills add "anteloc/iskillz#v0.5.0" --skill iskillz
    ```
 
    Or without Node.js:
 
    ```sh
    mkdir -p .agents/skills .claude/skills && \
-   curl -fsSL https://github.com/anteloc/iskillz/archive/v0.1.0.tar.gz | \
-     tar -xz --strip-components=2 -C .agents/skills iskillz-0.1.0/skills/iskillz && \
+   curl -fsSL https://github.com/anteloc/iskillz/archive/v0.5.0.tar.gz | \
+     tar -xz --strip-components=2 -C .agents/skills iskillz-0.5.0/skills/iskillz && \
    ln -sfn ../../.agents/skills/iskillz .claude/skills/iskillz
    ```
 
